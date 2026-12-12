@@ -1,0 +1,53 @@
+import type { ContentResponse } from '../types/content.types.ts';
+
+export const CONTENT_ROUTE = 'content/:id';
+
+export function getContentPath(id: number): string {
+  return `/content/${id}`;
+}
+
+export function sortContents(contents: ContentResponse[]): ContentResponse[] {
+  return [...contents].sort((left, right) => {
+    const createdAtOrder =
+      Date.parse(left.createdAt) - Date.parse(right.createdAt);
+
+    return createdAtOrder || left.id - right.id;
+  });
+}
+
+export function getLatestContent(
+  contents: ContentResponse[],
+): ContentResponse | undefined {
+  return contents.reduce<ContentResponse | undefined>((latest, content) => {
+    const updatedAt = Date.parse(content.updatedAt);
+
+    if (!latest || updatedAt > Date.parse(latest.updatedAt)) {
+      return content;
+    }
+
+    if (updatedAt === Date.parse(latest.updatedAt) && content.id > latest.id) {
+      return content;
+    }
+
+    return latest;
+  }, undefined);
+}
+
+export function getContentIdFromPath(pathname: string): number | undefined {
+  const match = pathname.match(/^\/content\/(\d+)\/?$/);
+
+  if (!match) {
+    return undefined;
+  }
+
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
+export function isContentPath(pathname: string): boolean {
+  return pathname.startsWith('/content/');
+}
+
+export function getContentTitle(title: string | null): string {
+  return title?.trim() ? title : '無題のページ';
+}

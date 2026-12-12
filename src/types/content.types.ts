@@ -10,3 +10,16 @@ export type ContentResponse = {
   createdAt: string;
   updatedAt: string;
 };
+
+/**
+ * サイドバーの一覧表示に使用するモデル。
+ * 表示用のタイトルを保持する。
+ */
+export type ContentListItem = {
+  id: number;
+  title: string;
+};
+
+export type ContentPageOutletContext = {
+  selectedContent?: ContentResponse;
+};

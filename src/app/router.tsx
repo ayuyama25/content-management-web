@@ -1,18 +1,24 @@
 import { createBrowserRouter } from 'react-router-dom';
-import App, { ContentDetail } from '../App.tsx';
+import { ContentDetail } from '../components/content/ContentDetail.tsx';
+import { ContentPage } from '../pages/ContentPage.tsx';
+import { CONTENT_ROUTE } from '../utils/content.utils.ts';
 
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <App />,
+    element: <ContentPage />,
     children: [
       {
         index: true,
-        element: <p>サイドバーからコンテンツを選択してください。</p>,
+        element: <p role="status">ページがありません。</p>,
       },
       {
-        path: 'content/:id',
+        path: CONTENT_ROUTE,
         element: <ContentDetail />,
+      },
+      {
+        path: '*',
+        element: <p>ページを選択しています…</p>,
       },
     ],
   },

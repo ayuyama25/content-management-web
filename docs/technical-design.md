@@ -82,6 +82,31 @@ Query cacheと編集中データは分離する。自動再取得やMutation成�
 
 SidebarにはID・タイトル等の必要なデータだけを渡し、本文やAPI取得方式への依存を避ける。将来ツリー取得と詳細取得に分離する場合に、詳細編集への影響を抑える。ただしツリー型・汎用Repository・独自Router抽象化などを先行実装しない。
 
+### Content画面のディレクトリ責務
+
+Phase 4以降のContent画面は、次の責務で管理する。Content固有の処理を`app/`へ集約せず、実際の責務に対応する場所へ置く。
+
+- `app/`：Routerなどアプリケーション全体の基盤
+- `pages/`：`ContentPage`など、ルート単位のQuery結果・画面状態・表示領域の統括
+- `components/`：`ContentSidebar`、`ContentList`、`ContentDetail`、`StatusPanel`などのUI表示
+- `hooks/`：`useContents`によるTanStack Queryと、`useContentSelection`によるURL選択・初期選択・無効ID補正
+- `lib/`：API通信とAPI契約検証
+- `utils/`：並び順、URL生成・解析、表示用フォールバックなどの副作用のない純粋関数
+- `types/`：業務単位の共有型
+- `test/`：テスト共通基盤・結合テスト
+
+選択中IDと初期選択・無効ID補正は`useContentSelection`へ一元化し、UIコンポーネントは選択済みデータと選択IDをPropsまたはOutlet contextで受け取る。URL生成と解析は`utils/content.utils.ts`の共通関数を使用する。モバイルで一覧へ戻る際の`showList`は表示モードを示す一時的なRouter stateであり、保存済みページの選択状態の正本は引き続きURLとする。編集中の状態は後続PhaseでReact stateとして追加する。
+
+`StatusPanel`は画面全体用とペイン内用の表示をvariantで切り替え、`main`要素を入れ子にしない。これによりローディング・エラー・空状態を同じUI責務で表示しつつ、レイアウトの親要素を壊さない。
+
+### ContentLayoutとサイドバー表示領域
+
+サイドバー幅、折りたたみ状態、境界操作は`components/content/ContentLayout.tsx`で管理し、ContentPageのQuery・選択・業務状態とは分離する。DesignSpecの初期左ペイン幅280pxを採用し、幅は240〜480pxに制限する。境界には標準Pointer Eventsによるドラッグ操作と、`role="separator"`、`aria-valuemin`/`aria-valuemax`/`aria-valuenow`、矢印キー・Home・Endによるキーボード操作を実装する。折りたたみ前の幅はLayout内のReact stateに保持し、再展開時に復元する。幅の永続化は行わない。
+
+リサイズ専用ライブラリは導入しない。今回必要な操作範囲は標準Pointer Events、React state、WAI-ARIAのseparator属性で実現でき、依存関係・スタイリング・既存レイアウトとの調整コストを増やさない自前実装が保守性と実装負荷のバランスに適するためである。将来、複数ペイン、タッチ操作の高度な制御、永続化、複雑なアクセシビリティ要件が必要になった場合は、専用ライブラリの再評価を行う。
+
+ContentLayoutはPCの幅変更・折りたたみだけを担当し、モバイルでは既存の一覧/詳細切り替えを優先する。サイドバーと詳細にはそれぞれ`overflow-y-auto`を設定し、レイアウト変更でQuery cache、URL選択状態、後続Phaseの編集中React stateを破棄しない。
+
 ### 後続Phaseで確認する技術論点
 
 - 現行バックエンドの起動、接続・エラー・検証仕様（既調査内容を再利用）。
