@@ -16,6 +16,8 @@ dist-ssr
 .env.local
 coverage/
 
+docs/reference/Design
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
