@@ -140,6 +140,7 @@ ContentLayoutはPCの幅変更・折りたたみだけを担当し、モバイ�
 - 色・文字サイズ・余白等のデザイントークンは、提供DesignSpecを基準に定義し、一貫性を確保する。
 - Tailwind CSSの既定値に合わせて提供デザインを変更しない。
 - Tailwind CSSのみでの実装に固執せず、可読性や保守性の観点から必要に応じて通常のCSSを併用する。
+- PrettierはTypeScript、TSX、CSS、JSON等のソース・設定ファイルに適用し、Markdown（`**/*.md`）、DesignSpec原本、指定素材は整形対象外とする。既存Markdownを一括整形・書き換えない。
 
 ## 5. 技術判断の理由
 

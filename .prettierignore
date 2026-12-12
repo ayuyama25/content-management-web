@@ -1,0 +1,7 @@
+# Markdown documents
+**/*.md
+
+# DesignSpec originals and provided assets
+docs/reference/Design/DesignSpec/**
+docs/reference/Design/img/**
+src/assets/**
