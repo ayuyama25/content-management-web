@@ -16,7 +16,7 @@
 | 0 | 企画・UX基本設計・Vite選定 | — | 合意済み | 要件と主要UXの合意 |
 | 1 | Vite初期化・環境確認 | — | 完了（PATH整備を除く） | nodenv適用時のNode.js 26.14.0/npm 11.21.3、Lint・型チェック・ビルド、Vite起動・HTTP応答・初期画面、初期コミットを確認。通常シェルのPATH整備は未確認事項として残す |
 | 2 | 開発資料・全体技術設計・受入条件 | 60分 | 完了（設計確定） | 提供デザイン・UX仕様・資料確認、重要な技術論点を解消、実装計画を合意 |
-| 3 | 共通基盤 | 45分 | 未着手 | Router、TanStack Query、必要なProvider、Tailwind CSS、`/api` proxy、API接続、基本デザイン、テスト環境が動作 |
+| 3 | 共通基盤 | 45分 | 完了（GET疎通まで） | React Router、TanStack Query、必要なProvider、Tailwind CSS、`/api` proxy、API接続、基本デザイン、テスト環境が動作。既存BEのGET /content疎通を確認 |
 | 4 | 一覧・詳細表示 | 60分 | 未着手 | 実APIで閲覧、登録順、初期選択、URL復元、空・エラー状態 |
 | 5 | 独立編集・保存 | 90分 | 未着手 | 個別保存、入力検証、キャッシュ反映、通知、競合防止、失敗時保持 |
 | 6 | 新規作成 | 45分 | 未着手 | 仮ページ、初回POST、以後PUT、他方の入力保持 |
@@ -31,7 +31,7 @@
 ## 3. Phase別の実装方針
 
 - Phase 2：現行リポジトリ、既存README、提供DesignSpec、UX仕様を確認し、TanStack Query、`/api` proxy、書記素クラスター、異常データ、仮ページ、離脱確認を含む全体技術設計と受入条件を確定する。詳細なPropsや全ファイル構成は先行して固定しない。
-- Phase 3：最小限の共通基盤を構築。React Router、TanStack Query、Tailwind CSS、APIベースURL、Vite proxy、Queryの再取得・再試行設定、API境界の契約検証、テスト環境を整える。まずGETの疎通を確認し、未使用の共通UI・全CRUDの先行実装は不要。
+- Phase 3：最小限の共通基盤を構築。React Router、TanStack Query、Tailwind CSS、APIベースURL、Vite proxy、Queryの再取得・再試行設定、API境界の契約検証、テスト環境を整え、既存BEのGET /content疎通まで確認した。未使用の共通UI・全CRUDの先行実装は行わない。
 - Phase 4：最初の実用的な閲覧体験を完成。長い本文、一覧の位置、URL復元をブラウザで確認する。
 - Phase 5：既存ページ編集を先に完成し、保存ロジックとテストを確立する。独立保存の競合を防ぐ。
 - Phase 6：Phase 5の編集UIを利用して仮ページから実IDへの移行を追加する。
@@ -117,7 +117,6 @@ docs: finalize setup guide and design decisions
 
 ## 6. 次のCodex作業
 
-1. AGENTS.md、requirements.md、ux-design.md、technical-design.md、本資料と既存README・package.json・lockfile・設定ファイルを読む。既存READMEは無条件に置換せず、必要な起動情報を統合する。
-2. 現在のGit状態、Node/npm実行環境、バックエンド接続前提を確認する。
-3. Phase 3の共通基盤について、採用ライブラリの互換性、API proxy、Query設定、契約検証の実装方針を提示する。
-4. Phase 3の承認を得るまで、一覧・編集・作成・削除の実装には着手しない。
+1. Phase 3の差分と実API接続結果を人間がレビューする。
+2. Phase 4で一覧・詳細表示、URL復元、空・エラー状態を実装する。
+3. Phase 4の承認を得るまで、独立編集・保存、新規作成、削除の実装には着手しない。

@@ -4,7 +4,7 @@
 
 ## 開発状況
 
-Phase 2の技術設計確定段階。以下に記載する機能・設計は開発方針であり、実装済み・検証済みを意味しない。実装状況は [開発計画](docs/plan.md) を参照する。
+Phase 3の共通基盤構築・GET疎通確認まで完了。業務機能は未実装であり、実装状況は [開発計画](docs/plan.md) を参照する。
 
 ### 前提
 
@@ -38,6 +38,8 @@ Viteの既定ポートは5173。実際のURLは起動ログを確認する。API
 
 ```bash
 npm run lint
+npm run typecheck
+npm test
 npm run build
 ```
 
@@ -47,10 +49,10 @@ npm run build
 
 - React + Vite + TypeScript：独立した既存APIを利用し、PCブラウザでの操作性を検証するための必要十分なSPA構成。SSRやBFFを現段階で導入しない。将来の認証・配信構成は要件確定後に判断する。
 - Oxlint：バックエンドのESLintとは独立して管理し、React/TypeScriptの静的Lintを担当する。型チェックはTypeScriptが担当する。
-- TanStack Query：採用。取得・作成・更新・削除のサーバー状態、cache、通信状態を管理する。楽観的更新、cache永続化、タブ間同期、オフライン対応は行わない。
-- React Router：採用予定。URLによる選択復元、履歴、無効ID補正、離脱確認を実現する。Phase 3で互換性を確認する。
-- Vitest / React Testing Library：採用予定。重要ロジックとユーザー操作を自動検証する。
-- Tailwind CSS：採用予定。提供DesignSpecを基準にデザイントークンを整備し、スタイリングの一貫性、共通コンポーネントの保守性、チーム開発の効率、継続的なUX改善に活用する。Tailwindの既定値に合わせてデザインを変更せず、必要に応じて通常のCSSも併用する。
+- TanStack Query：採用。取得・作成・更新・削除のサーバー状態、cache、通信状態を管理する。楽観的更新、cache永続化、タブ間同期、オフライン対応は行わない。共通ProviderとGET Queryを導入済み。
+- React Router：採用。URLによる選択復元と履歴の基盤として導入済み。無効ID補正や離脱確認は後続Phaseで実装する。
+- Vitest / React Testing Library：採用。型・API契約の最小テスト環境を導入済み。重要ロジックとユーザー操作を段階的に自動検証する。
+- Tailwind CSS：採用。提供DesignSpecを基準にデザイントークンを整備し、スタイリングの一貫性、共通コンポーネントの保守性、チーム開発の効率、継続的なUX改善に活用する。Tailwindの既定値に合わせてデザインを変更せず、必要に応じて通常のCSSも併用する。Vite pluginを導入済み。
 - shadcn/ui：条件付き採用。確認ダイアログ等、アクセシビリティや操作制御に有益なUIに限定して検討する。
 - Prettier：採用予定。既存バックエンドの設定に合わせ、共通フォーマット基盤構築時に導入する。
 - Playwright：余力に応じて採用を検討する。Storybookは今回対象外とする。
