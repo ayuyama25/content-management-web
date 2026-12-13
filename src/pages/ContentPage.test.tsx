@@ -199,6 +199,35 @@ describe('ContentPage', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('uses icon actions and hides normal validation guidance', async () => {
+    renderContentPage('/content/1');
+    const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
+    const bodyRegion = screen.getByRole('region', { name: '本文' });
+
+    expect(
+      within(titleRegion).getByRole('button', { name: 'Edit' }),
+    ).toHaveAttribute('title', '編集');
+    expect(within(titleRegion).getByText('Edit')).toBeVisible();
+    expect(titleRegion).not.toHaveTextContent('入力可能');
+    expect(titleRegion).not.toHaveTextContent('文字');
+    expect(bodyRegion).not.toHaveTextContent('入力可能');
+    expect(bodyRegion).not.toHaveTextContent('文字');
+
+    fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
+    expect(
+      within(titleRegion).getByRole('button', { name: 'Save' }),
+    ).toHaveAttribute('title', '保存');
+    expect(
+      within(titleRegion).getByRole('button', { name: 'Cancel' }),
+    ).toHaveAttribute('title', 'キャンセル');
+    expect(within(titleRegion).getByText('Save')).toBeVisible();
+    expect(within(titleRegion).getByText('Cancel')).toBeVisible();
+    expect(
+      within(titleRegion).queryByRole('button', { name: 'Edit' }),
+    ).not.toBeInTheDocument();
+    expect(titleRegion).not.toHaveTextContent('入力可能');
+  });
+
   it('saves title and then body with the latest saved title', async () => {
     const router = renderContentPage('/content/1');
     const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
@@ -731,7 +760,7 @@ describe('ContentPage', () => {
     const input = within(titleRegion).getByRole('textbox');
     fireEvent.compositionStart(input);
     fireEvent.change(input, { target: { value: '' } });
-    expect(titleRegion).toHaveTextContent('入力中…');
+    expect(titleRegion).not.toHaveTextContent('入力中…');
     expect(
       within(titleRegion).queryByText('タイトルは1文字以上入力してください。'),
     ).not.toBeInTheDocument();

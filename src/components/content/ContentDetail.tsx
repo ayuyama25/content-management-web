@@ -28,12 +28,16 @@ export function ContentDetail() {
     return <StatusPanel>編集状態を準備しています…</StatusPanel>;
   }
 
+  const detailOverflowClassName = editor.body.isEditing
+    ? 'overflow-y-auto content-native-scroll'
+    : 'overflow-hidden';
+
   return (
     <article
       ref={detailRef}
-      className="min-h-0 flex-1 overflow-y-auto bg-white px-6 py-10 md:px-14 md:py-14"
+      className={`min-h-0 flex-1 ${detailOverflowClassName} bg-white px-4 py-5 md:px-[30px] md:py-[30px]`}
     >
-      <div className="mx-auto max-w-4xl">
+      <div className="mx-auto min-h-full max-w-[1415px] rounded-2xl bg-content-surface p-[30px]">
         <Link
           to="/"
           state={{ showList: true }}
@@ -43,7 +47,7 @@ export function ContentDetail() {
               event.preventDefault();
             }
           }}
-          className="mb-8 inline-flex text-sm font-bold text-content-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content-action md:hidden"
+          className="mb-6 inline-flex text-sm font-bold text-content-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content-action md:hidden"
         >
           一覧に戻る
         </Link>
@@ -53,14 +57,15 @@ export function ContentDetail() {
           displayValue={getContentTitle(content.title)}
           editor={editor}
         />
-        <div className="my-7 h-px bg-content-border" />
-        <ContentFieldEditor
-          field="body"
-          label="本文"
-          displayValue={content.body ?? ''}
-          editor={editor}
-          multiline
-        />
+        <div className="mt-8">
+          <ContentFieldEditor
+            field="body"
+            label="本文"
+            displayValue={content.body ?? ''}
+            editor={editor}
+            multiline
+          />
+        </div>
       </div>
     </article>
   );
