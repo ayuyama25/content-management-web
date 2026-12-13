@@ -361,6 +361,7 @@ export function useContentCreation({
       validation: bodyValidation,
       error: state.errors.body,
     },
+    hasUnsavedChanges: state.title !== '' || state.body !== '',
     isSaving,
     isRefreshing,
     hasResultUnknown: state.hasResultUnknown,

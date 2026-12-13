@@ -6,12 +6,20 @@ import {
 } from '../hooks/useContentCreation.ts';
 import { useContentSelection } from '../hooks/useContentSelection.ts';
 import { useContentDeletion } from '../hooks/useContentDeletion.ts';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Outlet,
+  useBeforeUnload,
+  useBlocker,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ContentLayout } from '../components/content/ContentLayout.tsx';
 import { ContentSidebar } from '../components/content/ContentSidebar.tsx';
+import { DeleteContentDialog } from '../components/content/DeleteContentDialog.tsx';
+import { DiscardChangesDialog } from '../components/content/DiscardChangesDialog.tsx';
 import { StatusPanel } from '../components/common/StatusPanel.tsx';
-import { ConfirmDialog } from '../components/common/ConfirmDialog.tsx';
 import { ContentNotification } from '../components/common/ContentNotification.tsx';
 import { ContentSuccessNotice } from '../components/common/ContentSuccessNotice.tsx';
 import type {
@@ -41,6 +49,13 @@ type CreationWorkspaceState = {
   session?: ContentCreationSession;
   navigation?: CreationNavigationRequest;
 };
+
+type PendingConfirmation =
+  | { kind: 'create' }
+  | { kind: 'listEdit' }
+  | { kind: 'fieldCancel'; field: 'title' | 'body' }
+  | { kind: 'creationCancel' }
+  | { kind: 'deleteBeforeNavigate'; target: ContentListItem };
 
 type CreationWorkspaceAction =
   | { type: 'start'; session: ContentCreationSession }
@@ -77,6 +92,7 @@ function creationWorkspaceReducer(
     case 'completeEnter':
       return { ...state, navigation: undefined };
     case 'completeExit':
+      return {};
     case 'discard':
       return {};
   }
@@ -148,6 +164,8 @@ function ContentEditorWorkspace({
     useState<ContentSuccessNotification>();
   const [isListEditing, setIsListEditing] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ContentListItem>();
+  const [pendingConfirmation, setPendingConfirmation] =
+    useState<PendingConfirmation>();
   const [focusItemId, setFocusItemId] = useState<number>();
   const [deleteSuccess, setDeleteSuccess] = useState<{
     message: string;
@@ -162,24 +180,25 @@ function ContentEditorWorkspace({
         field: 'title',
         operation: 'create',
       });
-      dispatchCreationWorkspace({
-        type: 'requestExit',
-        targetPath: getContentPath(createdContent.id),
+      flushSync(() => {
+        dispatchCreationWorkspace({ type: 'discard' });
       });
-      void navigate(getContentPath(createdContent.id), { replace: true });
+      void navigate(getContentPath(createdContent.id), {
+        replace: true,
+        flushSync: true,
+      });
       setIsListEditing(false);
     },
     onCancel: () => {
       const previousContent = contents.find(
         (content) => content.id === creationSession?.previousContentId,
       );
-      dispatchCreationWorkspace({
-        type: 'requestExit',
-        targetPath: previousContent ? getContentPath(previousContent.id) : '/',
+      flushSync(() => {
+        dispatchCreationWorkspace({ type: 'discard' });
       });
       void navigate(
         previousContent ? getContentPath(previousContent.id) : '/',
-        { replace: true },
+        { replace: true, flushSync: true },
       );
       setIsListEditing(false);
     },
@@ -204,6 +223,48 @@ function ContentEditorWorkspace({
     },
   });
 
+  const hasActiveCreationSession =
+    creationSession !== undefined && creation !== undefined;
+  const isInteractionLocked =
+    editor?.isSaving ||
+    (hasActiveCreationSession && creation.isSaving) ||
+    (hasActiveCreationSession && creation.isRefreshing) ||
+    deletion.isDeleting ||
+    deletion.isRefreshing ||
+    deletion.isBlocked;
+  const hasUnsavedChanges =
+    editor?.hasUnsavedChanges === true ||
+    (hasActiveCreationSession && creation.hasUnsavedChanges);
+  const blocker = useBlocker(({ nextLocation }) => {
+    const isApprovedInternalNavigation =
+      creationNavigation?.kind === 'exit' &&
+      nextLocation.pathname === creationNavigation.targetPath;
+
+    if (!hasUnsavedChanges || isApprovedInternalNavigation) {
+      return false;
+    }
+
+    const keepsCurrentSession = hasActiveCreationSession
+      ? nextLocation.pathname === '/' ||
+        nextLocation.pathname === NEW_CONTENT_PATH
+      : nextLocation.pathname === '/' ||
+        (editor && nextLocation.pathname === getContentPath(editor.contentId));
+
+    return !keepsCurrentSession;
+  });
+
+  useBeforeUnload(
+    useCallback(
+      (event) => {
+        if (hasUnsavedChanges) {
+          event.preventDefault();
+          event.returnValue = '';
+        }
+      },
+      [hasUnsavedChanges],
+    ),
+  );
+
   useEffect(() => {
     if (!successNotification) {
       return;
@@ -226,14 +287,6 @@ function ContentEditorWorkspace({
 
     return () => clearTimeout(timer);
   }, [deleteSuccess]);
-  const isInteractionLocked =
-    editor?.isSaving ||
-    creation?.isSaving ||
-    creation?.isRefreshing ||
-    deletion.isDeleting ||
-    deletion.isRefreshing ||
-    deletion.isBlocked;
-
   useEffect(() => {
     if (
       selection.isNewContent &&
@@ -298,17 +351,21 @@ function ContentEditorWorkspace({
     selection.showList,
   ]);
 
-  const handleCreate = useCallback(() => {
-    if (creationSession || editor?.isSaving) {
-      return;
-    }
-
+  const discardEditorChanges = useCallback(() => {
     if (editor?.title.isEditing) {
       editor.cancel('title');
     }
     if (editor?.body.isEditing) {
       editor.cancel('body');
     }
+  }, [editor]);
+
+  const performCreate = useCallback(() => {
+    if (creationSession || editor?.isSaving) {
+      return;
+    }
+
+    discardEditorChanges();
 
     creationCounter.current += 1;
     const nextSession = {
@@ -318,27 +375,95 @@ function ContentEditorWorkspace({
     setIsListEditing(false);
     dispatchCreationWorkspace({ type: 'start', session: nextSession });
     void navigate(NEW_CONTENT_PATH);
-  }, [creationSession, editor, navigate, selection.selectedId]);
+  }, [
+    creationSession,
+    discardEditorChanges,
+    editor,
+    navigate,
+    selection.selectedId,
+  ]);
 
-  const handleStartListEditing = useCallback(() => {
-    if (isInteractionLocked) {
-      return;
-    }
-
-    if (editor?.title.isEditing) {
-      editor.cancel('title');
-    }
-    if (editor?.body.isEditing) {
-      editor.cancel('body');
-    }
+  const performStartListEditing = useCallback(() => {
+    discardEditorChanges();
     setIsListEditing(true);
-  }, [editor, isInteractionLocked]);
+  }, [discardEditorChanges]);
 
   const handleFinishListEditing = useCallback(() => {
     if (!isInteractionLocked) {
       setIsListEditing(false);
     }
   }, [isInteractionLocked]);
+
+  const startDeleteTarget = useCallback(
+    (target: ContentListItem) => {
+      setDeleteTarget(target);
+      if (selection.selectedId !== target.id) {
+        void navigate(getContentPath(target.id));
+      }
+    },
+    [navigate, selection.selectedId],
+  );
+
+  const executePendingAction = useCallback(
+    (action: PendingConfirmation) => {
+      switch (action.kind) {
+        case 'create':
+          performCreate();
+          break;
+        case 'listEdit':
+          performStartListEditing();
+          break;
+        case 'fieldCancel':
+          editor?.cancel(action.field);
+          break;
+        case 'creationCancel':
+          creation?.cancel();
+          break;
+        case 'deleteBeforeNavigate':
+          discardEditorChanges();
+          if (creation?.hasUnsavedChanges) {
+            dispatchCreationWorkspace({
+              type: 'requestExit',
+              targetPath: getContentPath(action.target.id),
+            });
+          }
+          startDeleteTarget(action.target);
+          break;
+      }
+    },
+    [
+      creation,
+      discardEditorChanges,
+      editor,
+      performCreate,
+      performStartListEditing,
+      startDeleteTarget,
+    ],
+  );
+
+  const requestAction = useCallback(
+    (action: PendingConfirmation, shouldConfirm: boolean) => {
+      if (isInteractionLocked) {
+        return;
+      }
+
+      if (shouldConfirm) {
+        setPendingConfirmation(action);
+        return;
+      }
+
+      executePendingAction(action);
+    },
+    [executePendingAction, isInteractionLocked],
+  );
+
+  const handleCreate = useCallback(() => {
+    requestAction({ kind: 'create' }, hasUnsavedChanges);
+  }, [hasUnsavedChanges, requestAction]);
+
+  const handleStartListEditing = useCallback(() => {
+    requestAction({ kind: 'listEdit' }, hasUnsavedChanges);
+  }, [hasUnsavedChanges, requestAction]);
 
   const handleDeleteRequest = useCallback(
     (id: number) => {
@@ -347,15 +472,49 @@ function ContentEditorWorkspace({
       }
 
       const target = listItems.find((item) => item.id === id);
-      if (target) {
-        setDeleteTarget(target);
-        if (selection.selectedId !== id) {
-          void navigate(getContentPath(id));
-        }
+      if (!target) {
+        return;
       }
+
+      if (
+        hasUnsavedChanges &&
+        (selection.selectedId !== id || selection.isNewContent)
+      ) {
+        requestAction({ kind: 'deleteBeforeNavigate', target }, true);
+        return;
+      }
+
+      startDeleteTarget(target);
     },
-    [isInteractionLocked, listItems, navigate, selection.selectedId],
+    [
+      hasUnsavedChanges,
+      isInteractionLocked,
+      listItems,
+      requestAction,
+      selection.isNewContent,
+      selection.selectedId,
+      startDeleteTarget,
+    ],
   );
+
+  const handleFieldCancel = useCallback(
+    (field: 'title' | 'body') => {
+      if (!editor) {
+        return;
+      }
+
+      requestAction({ kind: 'fieldCancel', field }, editor[field].isDirty);
+    },
+    [editor, requestAction],
+  );
+
+  const handleCreationCancel = useCallback(() => {
+    if (!creation) {
+      return;
+    }
+
+    requestAction({ kind: 'creationCancel' }, creation.hasUnsavedChanges);
+  }, [creation, requestAction]);
 
   const handleDeleteConfirm = useCallback(() => {
     if (!deleteTarget) {
@@ -363,9 +522,18 @@ function ContentEditorWorkspace({
     }
 
     const targetId = deleteTarget.id;
+    if (selection.selectedId === targetId && editor?.hasUnsavedChanges) {
+      discardEditorChanges();
+    }
     setDeleteTarget(undefined);
     deletion.deleteContent(targetId);
-  }, [deleteTarget, deletion]);
+  }, [
+    deleteTarget,
+    deletion,
+    discardEditorChanges,
+    editor,
+    selection.selectedId,
+  ]);
 
   const showSidebarOnMobile =
     selection.showList ||
@@ -424,6 +592,7 @@ function ContentEditorWorkspace({
                 editor: undefined,
                 creation,
                 successNotification: undefined,
+                onCancelCreation: handleCreationCancel,
               }}
             />
           ) : contents.length === 0 ? (
@@ -440,23 +609,53 @@ function ContentEditorWorkspace({
                   successNotification?.contentId === selection.selectedId
                     ? successNotification
                     : undefined,
+                onCancelField: handleFieldCancel,
               }}
             />
           )}
-          <ConfirmDialog
-            open={
-              deleteTarget !== undefined &&
-              selection.selectedId === deleteTarget.id &&
-              selection.selectedContent?.id === deleteTarget.id
-            }
-            title="ページを削除しますか？"
-            message={`「${deleteTarget?.title ?? ''}」を削除します。削除したページは元に戻せません。`}
-            cancelLabel="キャンセル"
-            confirmLabel="削除"
-            destructive
-            onCancel={() => setDeleteTarget(undefined)}
-            onConfirm={handleDeleteConfirm}
-          />
+          {deleteTarget !== undefined &&
+            selection.selectedId === deleteTarget.id &&
+            selection.selectedContent?.id === deleteTarget.id && (
+              <DeleteContentDialog
+                open
+                title={deleteTarget.title}
+                hasUnsavedChanges={editor?.hasUnsavedChanges === true}
+                onCancel={() => setDeleteTarget(undefined)}
+                onConfirm={handleDeleteConfirm}
+              />
+            )}
+          {pendingConfirmation !== undefined && deleteTarget === undefined && (
+            <DiscardChangesDialog
+              open
+              isCreationCancel={pendingConfirmation.kind === 'creationCancel'}
+              onCancel={() => {
+                if (blocker.state === 'blocked') {
+                  blocker.reset();
+                }
+                setPendingConfirmation(undefined);
+              }}
+              onConfirm={() => {
+                const action = pendingConfirmation;
+                if (blocker.state === 'blocked') {
+                  blocker.reset();
+                }
+                setPendingConfirmation(undefined);
+                executePendingAction(action);
+              }}
+            />
+          )}
+          {blocker.state === 'blocked' &&
+            pendingConfirmation === undefined &&
+            deleteTarget === undefined && (
+              <DiscardChangesDialog
+                open
+                onCancel={blocker.reset}
+                onConfirm={() => {
+                  discardEditorChanges();
+                  blocker.proceed();
+                }}
+              />
+            )}
         </>
       }
     />

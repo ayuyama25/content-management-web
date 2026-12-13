@@ -22,6 +22,7 @@ import {
 
 type ContentCreationEditorProps = {
   creation: ContentCreationView;
+  onCancel?: () => void;
 };
 
 function CreationFieldMessage({
@@ -46,6 +47,7 @@ function CreationFieldMessage({
 
 export function ContentCreationEditor({
   creation,
+  onCancel,
 }: ContentCreationEditorProps) {
   const isLocked = creation.isSaving || creation.isRefreshing;
 
@@ -101,7 +103,7 @@ export function ContentCreationEditor({
               aria-label="Cancel"
               title="キャンセル"
               disabled={isLocked}
-              onClick={creation.cancel}
+              onClick={onCancel ?? creation.cancel}
               icon={cancelIcon}
               tone="muted"
               className={CONTENT_FIELD_ICON_BUTTON_CLASS_NAME}

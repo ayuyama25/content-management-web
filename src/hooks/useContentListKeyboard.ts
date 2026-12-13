@@ -1,6 +1,7 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   useCallback,
+  useEffect,
   useRef,
   type FocusEvent,
   type KeyboardEvent,
@@ -60,9 +61,11 @@ export function useContentListKeyboard({
   isInteractionLocked,
 }: UseContentListKeyboardOptions) {
   const navigate = useNavigate();
+  const location = useLocation();
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef(new Map<number, HTMLAnchorElement>());
   const accelerationRef = useRef<AccelerationState | null>(null);
+  const pendingFocusIdRef = useRef<number | undefined>(undefined);
 
   const resetAcceleration = () => {
     accelerationRef.current = null;
@@ -81,6 +84,7 @@ export function useContentListKeyboard({
   }, []);
 
   const requestNavigation = (id: number) => {
+    pendingFocusIdRef.current = id;
     void navigate(getContentPath(id), { replace: true });
   };
 
@@ -91,8 +95,21 @@ export function useContentListKeyboard({
     }
 
     requestNavigation(nextItem.id);
-    focusItem(nextItem.id);
   };
+
+  useEffect(() => {
+    const pendingFocusId = pendingFocusIdRef.current;
+    if (pendingFocusId === undefined) {
+      return;
+    }
+
+    if (location.pathname === getContentPath(pendingFocusId)) {
+      pendingFocusIdRef.current = undefined;
+      focusItem(pendingFocusId);
+    } else if (location.pathname.startsWith('/content/')) {
+      pendingFocusIdRef.current = undefined;
+    }
+  }, [focusItem, location.pathname]);
 
   const handleKeyDown = (
     event: KeyboardEvent<HTMLAnchorElement>,

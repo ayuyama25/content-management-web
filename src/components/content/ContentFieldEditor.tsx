@@ -29,6 +29,7 @@ type ContentFieldEditorProps = {
   displayValue: string;
   editor: ContentEditorView;
   multiline?: boolean;
+  onCancel?: (field: ContentEditorField) => void;
 };
 
 export function ContentFieldEditor({
@@ -37,6 +38,7 @@ export function ContentFieldEditor({
   displayValue,
   editor,
   multiline = false,
+  onCancel,
 }: ContentFieldEditorProps) {
   const fieldView = editor[field];
   const canSave =
@@ -121,7 +123,7 @@ export function ContentFieldEditor({
             aria-label="Cancel"
             title="キャンセル"
             disabled={editor.isSaving}
-            onClick={() => editor.cancel(field)}
+            onClick={() => (onCancel ? onCancel(field) : editor.cancel(field))}
             icon={cancelIcon}
             tone="muted"
             className={CONTENT_FIELD_ICON_BUTTON_CLASS_NAME}

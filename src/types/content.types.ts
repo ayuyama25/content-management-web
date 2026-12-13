@@ -25,6 +25,8 @@ export type ContentPageOutletContext = {
   editor?: ContentEditorView;
   creation?: ContentCreationView;
   successNotification?: ContentSuccessNotification;
+  onCancelField?: (field: ContentEditorField) => void;
+  onCancelCreation?: () => void;
 };
 
 export type ContentUpdateRequest = {
@@ -109,6 +111,7 @@ export type ContentCreationFieldView = {
 export type ContentCreationView = {
   title: ContentCreationFieldView;
   body: ContentCreationFieldView;
+  hasUnsavedChanges: boolean;
   isSaving: boolean;
   isRefreshing: boolean;
   hasResultUnknown: boolean;

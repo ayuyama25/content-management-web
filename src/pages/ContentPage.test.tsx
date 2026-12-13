@@ -234,10 +234,28 @@ describe('ContentPage', () => {
     expect(screen.getByText('Created body content')).toBeVisible();
     expect(await screen.findByText('保存しました')).toBeVisible();
     expect(
+      screen.queryByRole('button', { name: '編集を続ける' }),
+    ).not.toBeInTheDocument();
+    expect(
       within(
         screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
       ).getByRole('button', { name: 'Edit' }),
     ).toBeEnabled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('link', { name: 'First page' }),
+      ).not.toHaveAttribute('aria-disabled', 'true'),
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'First page' }));
+    expect(
+      await screen.findByRole('heading', { name: 'First page' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '編集を続ける' }),
+    ).not.toBeInTheDocument();
+    const cleanEvent = new Event('beforeunload', { cancelable: true });
+    fireEvent(window, cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
   });
 
   it('moves focus from title to body and then the creation actions with Tab', async () => {
@@ -274,6 +292,7 @@ describe('ContentPage', () => {
       name: 'コンテンツ一覧',
     });
     fireEvent.click(within(navigation).getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
     expect(
       screen.queryByDisplayValue('Draft before list edit'),
     ).not.toBeInTheDocument();
@@ -305,6 +324,124 @@ describe('ContentPage', () => {
     });
     expect(
       await screen.findByRole('heading', { name: 'First page' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '編集を続ける' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '編集を続ける' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('confirms before discarding changed draft input', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    fireEvent.change(titleInput, { target: { value: 'Draft title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.getByRole('button', { name: '作成を続ける' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '作成を続ける' }));
+    expect(titleInput).toHaveValue('Draft title');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: '作成を取り消す' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/content/1'),
+    );
+    fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '編集を続ける' }),
+    ).not.toBeInTheDocument();
+    const cleanEvent = new Event('beforeunload', { cancelable: true });
+    fireEvent(window, cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
+  });
+
+  it('protects draft input when returning to the page selected before creation', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    fireEvent.change(titleInput, { target: { value: 'Draft before return' } });
+
+    fireEvent.click(screen.getByRole('link', { name: 'First page' }));
+    expect(screen.getByRole('button', { name: '編集を続ける' })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/content/new');
+    expect(titleInput).toHaveValue('Draft before return');
+
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/content/1'),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'First page' }),
+    ).toBeVisible();
+  });
+
+  it('does not prompt when leaving an unchanged creation session', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    await screen.findByRole('textbox', { name: 'タイトル' });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '編集を続ける' }),
+    ).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/content/2');
+  });
+
+  it('protects draft input when selecting a different page during creation', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    fireEvent.change(titleInput, { target: { value: 'Draft before switch' } });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
+    expect(screen.getByRole('button', { name: '編集を続ける' })).toBeVisible();
+    expect(router.state.location.pathname).toBe('/content/new');
+    expect(titleInput).toHaveValue('Draft before switch');
+
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
     ).toBeVisible();
   });
 
@@ -843,6 +980,38 @@ describe('ContentPage', () => {
     expect(within(titleRegion).getByRole('textbox')).toHaveValue('Draft title');
   });
 
+  it('cancels a blocked page switch without losing the draft', async () => {
+    renderContentPage('/content/1');
+    const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
+
+    fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(within(titleRegion).getByRole('textbox'), {
+      target: { value: 'Draft title' },
+    });
+    fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
+
+    expect(screen.getByRole('button', { name: '編集を続ける' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '編集を続ける' }));
+    expect(within(titleRegion).getByRole('textbox')).toHaveValue('Draft title');
+  });
+
+  it('enables beforeunload only while input is unsaved', async () => {
+    renderContentPage('/content/1');
+    const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
+    fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
+    const input = within(titleRegion).getByRole('textbox');
+
+    fireEvent.change(input, { target: { value: 'Draft title' } });
+    const dirtyEvent = new Event('beforeunload', { cancelable: true });
+    fireEvent(window, dirtyEvent);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
+
+    fireEvent.change(input, { target: { value: 'First page' } });
+    const cleanEvent = new Event('beforeunload', { cancelable: true });
+    fireEvent(window, cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
+  });
+
   it('discards editing state when selecting another page', async () => {
     renderContentPage('/content/1');
     const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
@@ -852,6 +1021,7 @@ describe('ContentPage', () => {
       target: { value: 'Draft title' },
     });
     fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
 
     expect(
       await screen.findByRole('heading', { name: 'Latest page' }),
@@ -868,6 +1038,7 @@ describe('ContentPage', () => {
       target: { value: 'Draft title' },
     });
     fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
     await screen.findByRole('heading', { name: 'Latest page' });
     fireEvent.click(screen.getByRole('link', { name: 'First page' }));
 
@@ -892,6 +1063,94 @@ describe('ContentPage', () => {
     fireEvent.click(screen.getByRole('link', { name: 'First page' }));
 
     expect(await screen.findByDisplayValue('Draft title')).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '編集を続ける' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('protects unsaved input during browser history navigation', async () => {
+    const router = renderContentPage('/content/1');
+    await screen.findByRole('heading', { name: 'First page' });
+
+    await act(async () => {
+      await router.navigate('/content/2');
+    });
+    const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
+    fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(within(titleRegion).getByRole('textbox'), {
+      target: { value: 'History draft' },
+    });
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+
+    expect(router.state.location.pathname).toBe('/content/2');
+    expect(screen.getByRole('button', { name: '編集を続ける' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '編集を続ける' }));
+    expect(router.state.location.pathname).toBe('/content/2');
+    expect(within(titleRegion).getByRole('textbox')).toHaveValue(
+      'History draft',
+    );
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(screen.getByRole('button', { name: '編集を続ける' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/content/1'),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'First page' }),
+    ).toBeVisible();
+
+    await act(async () => {
+      await router.navigate(1);
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+  });
+
+  it('protects creation input during repeated browser history navigation', async () => {
+    const router = renderContentPage('/content/1');
+    await screen.findByRole('heading', { name: 'First page' });
+
+    await act(async () => {
+      await router.navigate('/content/2');
+    });
+    await screen.findByRole('heading', { name: 'Latest page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    fireEvent.change(titleInput, {
+      target: { value: 'History creation draft' },
+    });
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(router.state.location.pathname).toBe('/content/new');
+    expect(screen.getByRole('button', { name: '編集を続ける' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '編集を続ける' }));
+    expect(titleInput).toHaveValue('History creation draft');
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(screen.getByRole('button', { name: '編集を続ける' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/content/2'),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
   });
 
   it('cancels each field independently', async () => {
@@ -910,6 +1169,7 @@ describe('ContentPage', () => {
     fireEvent.click(
       within(titleRegion).getByRole('button', { name: 'Cancel' }),
     );
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
 
     expect(
       within(titleRegion).getByRole('heading', { name: 'First page' }),
@@ -1068,31 +1328,18 @@ describe('ContentPage', () => {
   });
 
   it('does not restore a stale router state over the current editing session', async () => {
-    const router = renderContentPage('/content/1');
+    const router = renderContentPage('/content/2');
     const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
     fireEvent.change(within(titleRegion).getByRole('textbox'), {
-      target: { value: 'A draft' },
-    });
-    fireEvent.click(screen.getByRole('link', { name: '一覧に戻る' }));
-    await screen.findByRole('link', { name: 'Latest page' });
-    fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
-
-    const latestTitleRegion = await screen.findByRole('region', {
-      name: 'タイトル',
-    });
-    fireEvent.click(
-      within(latestTitleRegion).getByRole('button', { name: 'Edit' }),
-    );
-    fireEvent.change(within(latestTitleRegion).getByRole('textbox'), {
       target: { value: 'B draft' },
     });
     await act(async () => {
-      await router.navigate(-1);
+      await router.navigate('/content/1');
     });
-    expect(router.state.location.pathname).toBe('/');
-    fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
-    expect(await screen.findByDisplayValue('B draft')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: '編集を続ける' }));
+    expect(router.state.location.pathname).toBe('/content/2');
+    expect(screen.getByDisplayValue('B draft')).toBeVisible();
   });
 
   it('keeps the other field draft when a success notice ends', async () => {
@@ -1195,12 +1442,19 @@ describe('ContentPage', () => {
     fireEvent.change(within(titleRegion).getByRole('textbox'), {
       target: { value: 'Saved while away' },
     });
+    const bodyRegion = await screen.findByRole('region', { name: '本文' });
+    fireEvent.click(within(bodyRegion).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(within(bodyRegion).getByRole('textbox'), {
+      target: { value: 'Unsaved body while away' },
+    });
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
     await act(async () => {
       await router.navigate('/content/2');
     });
+    expect(router.state.location.pathname).toBe('/content/1');
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
     expect(
       await screen.findByRole('heading', { name: 'Latest page' }),
     ).toBeVisible();
@@ -1320,6 +1574,7 @@ describe('ContentPage', () => {
     fireEvent.click(
       within(titleRegion).getByRole('button', { name: 'Cancel' }),
     );
+    fireEvent.click(screen.getByRole('button', { name: '変更を破棄' }));
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
     fireEvent.change(within(titleRegion).getByRole('textbox'), {
       target: { value: 'Strict saved' },

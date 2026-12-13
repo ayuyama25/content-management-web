@@ -15,6 +15,8 @@ export function ContentDetail() {
     editor,
     creation,
     successNotification,
+    onCancelField,
+    onCancelCreation,
   } = useOutletContext<ContentPageOutletContext>();
   const detailRef = useRef<HTMLElement>(null);
   const hasCreation = Boolean(creation);
@@ -51,7 +53,10 @@ export function ContentDetail() {
           >
             一覧に戻る
           </Link>
-          <ContentCreationEditor creation={creation} />
+          <ContentCreationEditor
+            creation={creation}
+            onCancel={onCancelCreation}
+          />
         </div>
       </article>
     );
@@ -109,6 +114,7 @@ export function ContentDetail() {
           label="タイトル"
           displayValue={getContentTitle(content.title)}
           editor={editor}
+          onCancel={onCancelField}
         />
         <div className={CONTENT_FIELD_STACK_GAP_CLASS_NAME}>
           <ContentFieldEditor
@@ -117,6 +123,7 @@ export function ContentDetail() {
             displayValue={content.body ?? ''}
             editor={editor}
             multiline
+            onCancel={onCancelField}
           />
         </div>
       </div>
