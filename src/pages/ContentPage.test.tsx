@@ -150,6 +150,20 @@ describe('ContentPage', () => {
     expect(screen.getByRole('link', { name: 'First page' })).toBeVisible();
   });
 
+  it('switches detail and focus with the list arrow keys', async () => {
+    renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    const firstItem = screen.getByRole('link', { name: 'First page' });
+    firstItem.focus();
+    fireEvent.keyDown(firstItem, { key: 'ArrowDown' });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Latest page' })).toHaveFocus();
+  });
+
   it('provides compact sidebar collapse and expand controls', async () => {
     renderContentPage('/content/1');
 

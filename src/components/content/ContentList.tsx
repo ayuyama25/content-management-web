@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { ContentListItem } from '../../types/content.types.ts';
+import { useContentListKeyboard } from '../../hooks/useContentListKeyboard.ts';
 import { getContentPath } from '../../utils/content.utils.ts';
 
 type ContentListProps = {
@@ -13,8 +14,14 @@ export function ContentList({
   selectedId,
   isInteractionLocked = false,
 }: ContentListProps) {
+  const keyboard = useContentListKeyboard({ items, isInteractionLocked });
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
+    <div
+      ref={keyboard.listRef}
+      onBlur={keyboard.handleListBlur}
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-5"
+    >
       <h2 className="mb-3 px-2 text-xs font-bold tracking-wide text-content-muted">
         ページ一覧
       </h2>
@@ -24,12 +31,13 @@ export function ContentList({
         </p>
       ) : (
         <ul className="space-y-1">
-          {items.map((content) => {
+          {items.map((content, index) => {
             const isSelected = content.id === selectedId;
 
             return (
               <li key={content.id}>
                 <Link
+                  ref={(element) => keyboard.setItemRef(content.id, element)}
                   to={getContentPath(content.id)}
                   aria-current={isSelected ? 'page' : undefined}
                   aria-disabled={isInteractionLocked ? true : undefined}
@@ -39,6 +47,8 @@ export function ContentList({
                       event.preventDefault();
                     }
                   }}
+                  onKeyUp={keyboard.handleKeyUp}
+                  onKeyDown={(event) => keyboard.handleKeyDown(event, index)}
                   className={`block truncate rounded px-3 py-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content-action ${
                     isSelected
                       ? 'bg-content-selected font-bold text-content-primary'
