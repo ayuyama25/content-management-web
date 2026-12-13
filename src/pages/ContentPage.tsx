@@ -5,8 +5,8 @@ import {
   useContentCreation,
 } from '../hooks/useContentCreation.ts';
 import { useContentSelection } from '../hooks/useContentSelection.ts';
-import { Outlet, useNavigate } from 'react-router-dom';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ContentLayout } from '../components/content/ContentLayout.tsx';
 import { ContentSidebar } from '../components/content/ContentSidebar.tsx';
 import { StatusPanel } from '../components/common/StatusPanel.tsx';
@@ -18,6 +18,61 @@ import {
   NEW_CONTENT_PATH,
   sortContents,
 } from '../utils/content.utils.ts';
+
+type CreationNavigationRequest =
+  | {
+      kind: 'enter';
+      sessionId: string;
+    }
+  | {
+      kind: 'exit';
+      targetPath: string;
+    };
+
+type CreationWorkspaceState = {
+  session?: ContentCreationSession;
+  navigation?: CreationNavigationRequest;
+};
+
+type CreationWorkspaceAction =
+  | { type: 'start'; session: ContentCreationSession }
+  | { type: 'requestExit'; targetPath: string }
+  | { type: 'completeEnter' }
+  | { type: 'completeExit' }
+  | { type: 'discard' };
+
+function creationWorkspaceReducer(
+  state: CreationWorkspaceState,
+  action: CreationWorkspaceAction,
+): CreationWorkspaceState {
+  switch (action.type) {
+    case 'start':
+      if (state.session || state.navigation) {
+        return state;
+      }
+
+      return {
+        session: action.session,
+        navigation: {
+          kind: 'enter',
+          sessionId: action.session.draftSessionId,
+        },
+      };
+    case 'requestExit':
+      return {
+        ...state,
+        navigation: {
+          kind: 'exit',
+          targetPath: action.targetPath,
+        },
+      };
+    case 'completeEnter':
+      return { ...state, navigation: undefined };
+    case 'completeExit':
+    case 'discard':
+      return {};
+  }
+}
 
 export function ContentPage() {
   const contentsQuery = useContents();
@@ -73,17 +128,17 @@ function ContentEditorWorkspace({
   selection: ReturnType<typeof useContentSelection>;
   refetchContents: () => Promise<unknown>;
 }) {
+  const location = useLocation();
   const navigate = useNavigate();
-  const [creationSession, setCreationSession] =
-    useState<ContentCreationSession>();
+  const [creationWorkspace, dispatchCreationWorkspace] = useReducer(
+    creationWorkspaceReducer,
+    {},
+  );
+  const { session: creationSession, navigation: creationNavigation } =
+    creationWorkspace;
   const [successNotification, setSuccessNotification] =
     useState<ContentSuccessNotification>();
   const [isListEditing, setIsListEditing] = useState(false);
-  const creationSessionRef = useRef<ContentCreationSession | undefined>(
-    undefined,
-  );
-  const pendingCreateNavigation = useRef(false);
-  const pendingCreationExit = useRef(false);
   const creationCounter = useRef(0);
   const editor = useContentEditor(selection.selectedContent);
   const creation = useContentCreation({
@@ -94,24 +149,25 @@ function ContentEditorWorkspace({
         field: 'title',
         operation: 'create',
       });
-      pendingCreationExit.current = true;
+      dispatchCreationWorkspace({
+        type: 'requestExit',
+        targetPath: getContentPath(createdContent.id),
+      });
       void navigate(getContentPath(createdContent.id), { replace: true });
-      creationSessionRef.current = undefined;
-      setCreationSession(undefined);
       setIsListEditing(false);
     },
     onCancel: () => {
       const previousContent = contents.find(
-        (content) =>
-          content.id === creationSessionRef.current?.previousContentId,
+        (content) => content.id === creationSession?.previousContentId,
       );
-      pendingCreationExit.current = true;
+      dispatchCreationWorkspace({
+        type: 'requestExit',
+        targetPath: previousContent ? getContentPath(previousContent.id) : '/',
+      });
       void navigate(
         previousContent ? getContentPath(previousContent.id) : '/',
         { replace: true },
       );
-      creationSessionRef.current = undefined;
-      setCreationSession(undefined);
       setIsListEditing(false);
     },
     refetchContents,
@@ -135,9 +191,7 @@ function ContentEditorWorkspace({
     if (
       selection.isNewContent &&
       !creationSession &&
-      !creationSessionRef.current &&
-      !pendingCreateNavigation.current &&
-      !pendingCreationExit.current &&
+      !creationNavigation &&
       !selection.isRedirecting
     ) {
       const latestContent = getLatestContent(contents);
@@ -148,42 +202,54 @@ function ContentEditorWorkspace({
   }, [
     contents,
     creationSession,
-    creationSessionRef,
+    creationNavigation,
     navigate,
     selection.isNewContent,
     selection.isRedirecting,
   ]);
 
   useEffect(() => {
-    if (pendingCreationExit.current && !selection.isNewContent) {
-      pendingCreationExit.current = false;
+    if (!creationNavigation) {
+      return;
     }
-  }, [selection.isNewContent]);
+
+    if (creationNavigation.kind === 'enter') {
+      if (creationSession?.draftSessionId !== creationNavigation.sessionId) {
+        dispatchCreationWorkspace({ type: 'discard' });
+        return;
+      }
+
+      if (selection.isNewContent) {
+        dispatchCreationWorkspace({ type: 'completeEnter' });
+      }
+      return;
+    }
+
+    if (location.pathname === creationNavigation.targetPath) {
+      dispatchCreationWorkspace({ type: 'completeExit' });
+    }
+  }, [
+    creationNavigation,
+    creationSession,
+    location.pathname,
+    selection.isNewContent,
+  ]);
 
   useEffect(() => {
     if (
-      pendingCreateNavigation.current &&
       creationSession &&
-      !selection.isNewContent
-    ) {
-      void navigate(NEW_CONTENT_PATH);
-    }
-    if (pendingCreateNavigation.current && selection.isNewContent) {
-      pendingCreateNavigation.current = false;
-    }
-  }, [creationSession, navigate, selection.isNewContent]);
-
-  useEffect(() => {
-    if (
-      creationSession &&
-      !pendingCreateNavigation.current &&
+      !creationNavigation &&
       !selection.isNewContent &&
       !selection.showList
     ) {
-      creationSessionRef.current = undefined;
-      setCreationSession(undefined);
+      dispatchCreationWorkspace({ type: 'discard' });
     }
-  }, [creationSession, selection.isNewContent, selection.showList]);
+  }, [
+    creationNavigation,
+    creationSession,
+    selection.isNewContent,
+    selection.showList,
+  ]);
 
   const handleCreate = useCallback(() => {
     if (creationSession || editor?.isSaving) {
@@ -202,11 +268,10 @@ function ContentEditorWorkspace({
       draftSessionId: `draft-${creationCounter.current}`,
       previousContentId: selection.selectedId,
     };
-    creationSessionRef.current = nextSession;
-    pendingCreateNavigation.current = true;
     setIsListEditing(false);
-    setCreationSession(nextSession);
-  }, [creationSession, editor, selection.selectedId]);
+    dispatchCreationWorkspace({ type: 'start', session: nextSession });
+    void navigate(NEW_CONTENT_PATH);
+  }, [creationSession, editor, navigate, selection.selectedId]);
 
   const handleStartListEditing = useCallback(() => {
     if (isInteractionLocked) {

@@ -145,7 +145,7 @@ function renderContentPage(
 
 describe('ContentPage', () => {
   it('creates a new content with both fields and switches to view mode', async () => {
-    const router = renderContentPage('/content/1');
+    const router = renderContentPage('/content/1', contents, true);
 
     await screen.findByRole('heading', { name: 'First page' });
     fireEvent.click(
