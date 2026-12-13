@@ -1,5 +1,10 @@
 import { useNavigate } from 'react-router-dom';
-import { useRef, type FocusEvent, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react';
 import type { ContentListItem } from '../types/content.types.ts';
 import { getContentPath } from '../utils/content.utils.ts';
 
@@ -70,6 +75,10 @@ export function useContentListKeyboard({
       nextElement.scrollIntoView?.({ block: 'nearest' });
     }
   };
+
+  const scrollItemIntoView = useCallback((id: number) => {
+    itemRefs.current.get(id)?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
 
   const requestNavigation = (id: number) => {
     void navigate(getContentPath(id), { replace: true });
@@ -174,6 +183,7 @@ export function useContentListKeyboard({
 
   return {
     listRef,
+    scrollItemIntoView,
     setItemRef: (id: number, element: HTMLAnchorElement | null) => {
       if (element) {
         itemRefs.current.set(id, element);

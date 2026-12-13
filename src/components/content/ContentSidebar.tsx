@@ -1,5 +1,9 @@
 import logo from '../../assets/icon/logo.svg';
+import addIcon from '../../assets/icon/+.svg';
+import doneIcon from '../../assets/icon/done.svg';
+import editIcon from '../../assets/icon/edit.svg';
 import type { ContentListItem } from '../../types/content.types.ts';
+import { IconButton } from '../common/IconButton.tsx';
 import { ContentList } from './ContentList.tsx';
 
 type ContentSidebarProps = {
@@ -7,6 +11,12 @@ type ContentSidebarProps = {
   selectedId?: number;
   onCollapse: () => void;
   isInteractionLocked?: boolean;
+  isDraftActive?: boolean;
+  isDraftSelected?: boolean;
+  isListEditing: boolean;
+  onStartEditing: () => void;
+  onFinishEditing: () => void;
+  onCreate: () => void;
 };
 
 export function ContentSidebar({
@@ -14,6 +24,12 @@ export function ContentSidebar({
   selectedId,
   onCollapse,
   isInteractionLocked = false,
+  isDraftActive = false,
+  isDraftSelected = false,
+  isListEditing,
+  onStartEditing,
+  onFinishEditing,
+  onCreate,
 }: ContentSidebarProps) {
   return (
     <nav
@@ -39,7 +55,45 @@ export function ContentSidebar({
         items={items}
         selectedId={selectedId}
         isInteractionLocked={isInteractionLocked}
+        isDraftActive={isDraftActive}
+        isDraftSelected={isDraftSelected}
       />
+      <div className="shrink-0 border-t border-content-border bg-content-sidebar p-4">
+        {isListEditing ? (
+          <div className="flex items-center gap-2 pl-3">
+            <IconButton
+              aria-label="New Page"
+              title="新しいページ"
+              disabled={isInteractionLocked || isDraftActive}
+              onClick={onCreate}
+              icon={addIcon}
+              tone="outline"
+              className="h-10 w-[90px]"
+            />
+            <IconButton
+              aria-label="Done"
+              title="完了"
+              onClick={onFinishEditing}
+              disabled={isInteractionLocked}
+              icon={doneIcon}
+              tone="muted"
+              className="ml-auto h-10 w-[90px]"
+            />
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <IconButton
+              aria-label="Edit"
+              title="編集"
+              onClick={onStartEditing}
+              disabled={isInteractionLocked}
+              icon={editIcon}
+              tone="primary"
+              className="h-10 w-[90px]"
+            />
+          </div>
+        )}
+      </div>
     </nav>
   );
 }

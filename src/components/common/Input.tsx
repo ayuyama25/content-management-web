@@ -7,7 +7,7 @@ export function Input({
   return (
     <input
       {...props}
-      className={`block w-full rounded border border-content-action bg-white p-3 text-content-text outline-none focus:ring-2 focus:ring-content-selected disabled:bg-content-hover ${className}`}
+      className={`block w-full rounded border border-content-border-strong bg-white p-3 text-content-text outline-none focus:border-content-action focus:ring-2 focus:ring-content-selected disabled:bg-content-hover ${className}`}
     />
   );
 }

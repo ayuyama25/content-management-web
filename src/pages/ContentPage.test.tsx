@@ -11,12 +11,13 @@ import {
 import { StrictMode } from 'react';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { ContentDetail } from '../components/content/ContentDetail.tsx';
 import { useContentEditor } from '../hooks/useContentEditor.ts';
 import { contentsQueryKey } from '../lib/queryKeys.ts';
 import type { ContentResponse } from '../types/content.types.ts';
-import { CONTENT_ROUTE } from '../utils/content.utils.ts';
+import { CONTENT_ROUTE, NEW_CONTENT_ROUTE } from '../utils/content.utils.ts';
 import { ContentPage } from './ContentPage.tsx';
 
 const contents: ContentResponse[] = [
@@ -40,11 +41,32 @@ function renderContentPage(
   initialEntry: string,
   response = contents,
   strictMode = false,
+  postFailure: 'unknown' | 'unknown-refresh-fails' | undefined = undefined,
 ) {
   let serverContents = [...response];
+  let postResultUnknown = false;
   vi.stubGlobal(
     'fetch',
     vi.fn().mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') {
+        if (postFailure?.startsWith('unknown')) {
+          postResultUnknown = true;
+          throw new TypeError('Network failure');
+        }
+        const payload = JSON.parse(String(init.body)) as {
+          title: string;
+          body: string;
+        };
+        const createdContent: ContentResponse = {
+          id: 3,
+          ...payload,
+          createdAt: '2026-01-05T00:00:00.000Z',
+          updatedAt: '2026-01-05T00:00:00.000Z',
+        };
+        serverContents = [...serverContents, createdContent];
+        return { ok: true, json: async () => createdContent };
+      }
+
       if (init?.method === 'PUT') {
         const payload = JSON.parse(String(init.body)) as {
           title: string;
@@ -72,6 +94,10 @@ function renderContentPage(
         }
       }
 
+      if (postResultUnknown && postFailure === 'unknown-refresh-fails') {
+        throw new TypeError('Refresh failed');
+      }
+
       return { ok: true, json: async () => serverContents };
     }),
   );
@@ -88,6 +114,10 @@ function renderContentPage(
           },
           {
             path: CONTENT_ROUTE,
+            element: <ContentDetail />,
+          },
+          {
+            path: NEW_CONTENT_ROUTE,
             element: <ContentDetail />,
           },
           {
@@ -114,6 +144,194 @@ function renderContentPage(
 }
 
 describe('ContentPage', () => {
+  it('creates a new content with both fields and switches to view mode', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/new');
+    });
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    const bodyInput = screen.getByRole('textbox', { name: '本文' });
+    expect(titleInput).toHaveFocus();
+    expect(titleInput).toHaveAttribute('placeholder', 'タイトルを入力');
+    expect(bodyInput).toHaveAttribute('placeholder', '本文を入力');
+    expect(screen.getByRole('link', { name: '新しいページ' })).toBeVisible();
+
+    fireEvent.change(titleInput, { target: { value: 'Created page' } });
+    fireEvent.change(bodyInput, {
+      target: { value: 'Created body content' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/3');
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'Created page' }),
+    ).toBeVisible();
+    expect(screen.getByText('Created body content')).toBeVisible();
+    expect(await screen.findByText('保存しました')).toBeVisible();
+    expect(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    ).toBeEnabled();
+  });
+
+  it('moves focus from title to body and then the creation actions with Tab', async () => {
+    const user = userEvent.setup();
+    renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    const bodyInput = screen.getByRole('textbox', { name: '本文' });
+    expect(titleInput).toHaveFocus();
+    await user.tab();
+    expect(bodyInput).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  });
+
+  it('switches the sidebar into and out of list editing mode', async () => {
+    renderContentPage('/content/1');
+
+    const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
+    fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(within(titleRegion).getByRole('textbox'), {
+      target: { value: 'Draft before list edit' },
+    });
+
+    const navigation = screen.getByRole('navigation', {
+      name: 'コンテンツ一覧',
+    });
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Edit' }));
+    expect(
+      screen.queryByDisplayValue('Draft before list edit'),
+    ).not.toBeInTheDocument();
+    expect(
+      within(navigation).getByRole('button', { name: 'New Page' }),
+    ).toBeVisible();
+
+    fireEvent.click(within(navigation).getByRole('button', { name: 'Done' }));
+    expect(
+      within(navigation).getByRole('button', { name: 'Edit' }),
+    ).toBeVisible();
+  });
+
+  it('cancels a draft and restores the page selected before creation', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    await screen.findByRole('textbox', { name: 'タイトル' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/1');
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'First page' }),
+    ).toBeVisible();
+  });
+
+  it('redirects a direct new-content URL when there is no draft session', async () => {
+    const router = renderContentPage('/content/new');
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/2');
+    });
+  });
+
+  it('keeps the draft and prevents automatic retry when POST result is unknown', async () => {
+    const router = renderContentPage('/content/1', contents, false, 'unknown');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    const bodyInput = screen.getByRole('textbox', { name: '本文' });
+    fireEvent.change(titleInput, { target: { value: 'Unknown result' } });
+    fireEvent.change(bodyInput, { target: { value: 'Unknown body' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText(
+        '登録結果を確認できません。作成済みの可能性があるため、一覧を確認してから再試行してください。',
+      ),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe('/content/new');
+    expect(titleInput).toHaveValue('Unknown result');
+    expect(bodyInput).toHaveValue('Unknown body');
+
+    const fetchMock = vi.mocked(fetch);
+    const postCount = fetchMock.mock.calls.filter(
+      ([, init]) => init?.method === 'POST',
+    ).length;
+    fireEvent.click(screen.getByRole('button', { name: '一覧を再取得' }));
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+          .length,
+      ).toBe(postCount);
+    });
+  });
+
+  it('keeps the draft when the automatic result-check GET fails', async () => {
+    const router = renderContentPage(
+      '/content/1',
+      contents,
+      false,
+      'unknown-refresh-fails',
+    );
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Page' }));
+    const titleInput = await screen.findByRole('textbox', { name: 'タイトル' });
+    const bodyInput = screen.getByRole('textbox', { name: '本文' });
+    fireEvent.change(titleInput, { target: { value: 'Unknown refresh' } });
+    fireEvent.change(bodyInput, { target: { value: 'Unknown refresh body' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText(
+        '一覧の再取得に失敗しました。時間をおいて再度お試しください。',
+      ),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe('/content/new');
+    expect(titleInput).toHaveValue('Unknown refresh');
+    expect(bodyInput).toHaveValue('Unknown refresh body');
+    expect(screen.getByRole('button', { name: '保存を再試行' })).toBeDisabled();
+  });
+
   it('redirects the root URL to the latest updated content', async () => {
     const router = renderContentPage('/');
 
@@ -214,6 +432,11 @@ describe('ContentPage', () => {
     expect(bodyRegion).not.toHaveTextContent('文字');
 
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Edit' }));
+    expect(within(titleRegion).getByRole('textbox')).toHaveAttribute(
+      'placeholder',
+      'タイトルを入力',
+    );
+    expect(within(bodyRegion).queryByRole('textbox')).not.toBeInTheDocument();
     expect(
       within(titleRegion).getByRole('button', { name: 'Save' }),
     ).toHaveAttribute('title', '保存');
@@ -243,14 +466,10 @@ describe('ContentPage', () => {
     });
 
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText('保存しました')).toBeVisible());
     fireEvent.click(within(bodyRegion).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() =>
-      expect(within(bodyRegion).getByText('保存しました')).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText('保存しました')).toBeVisible());
     const fetchMock = vi.mocked(fetch);
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
       title: 'Updated title',
@@ -279,14 +498,10 @@ describe('ContentPage', () => {
     });
 
     fireEvent.click(within(bodyRegion).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(within(bodyRegion).getByText('保存しました')).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText('保存しました')).toBeVisible());
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() =>
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText('保存しました')).toBeVisible());
     const fetchMock = vi.mocked(fetch);
     expect(JSON.parse(String(fetchMock.mock.calls[2][1]?.body))).toEqual({
       title: 'Updated title',
@@ -392,9 +607,16 @@ describe('ContentPage', () => {
     renderContentPage('/content/1');
     const titleRegion = await screen.findByRole('region', { name: 'タイトル' });
     const fetchMock = vi.mocked(fetch);
+    let shouldFail = true;
     fetchMock.mockImplementation(async (_input, init) => {
-      if (init?.method === 'PUT') {
+      if (init?.method === 'PUT' && shouldFail) {
         throw new Error('network error');
+      }
+      if (init?.method === 'PUT') {
+        return {
+          ok: true,
+          json: async () => ({ ...contents[0], title: 'Draft title' }),
+        } as Response;
       }
       return { ok: true, json: async () => contents } as Response;
     });
@@ -405,13 +627,23 @@ describe('ContentPage', () => {
     });
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
 
-    expect(await within(titleRegion).findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByRole('alert')).toHaveTextContent(
       '保存に失敗しました',
     );
     expect(within(titleRegion).getByRole('textbox')).toHaveValue('Draft title');
     expect(
       within(titleRegion).getByRole('button', { name: 'Cancel' }),
     ).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: '通知を閉じる' }));
+    expect(screen.queryByText('保存に失敗しました')).not.toBeInTheDocument();
+    expect(
+      within(titleRegion).getByRole('button', { name: 'Cancel' }),
+    ).toBeVisible();
+
+    shouldFail = false;
+    fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('保存しました')).toBeVisible();
   });
 
   it('does not send PUT when the non-target saved field is invalid', async () => {
@@ -454,9 +686,7 @@ describe('ContentPage', () => {
       target: { value: 'Updated title' },
     });
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText('保存しました')).toBeVisible());
 
     fireEvent.click(screen.getByRole('link', { name: 'Latest page' }));
     expect(
@@ -568,15 +798,13 @@ describe('ContentPage', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible();
+      expect(screen.getByText('保存しました')).toBeVisible();
       fireEvent.click(within(bodyRegion).getByRole('button', { name: 'Edit' }));
       fireEvent.change(within(bodyRegion).getByRole('textbox'), {
         target: { value: 'Body draft' },
       });
       act(() => vi.advanceTimersByTime(2_000));
-      expect(
-        within(titleRegion).queryByText('保存しました'),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('保存しました')).not.toBeInTheDocument();
       expect(within(bodyRegion).getByRole('textbox')).toHaveValue('Body draft');
     } finally {
       vi.useRealTimers();
@@ -604,16 +832,16 @@ describe('ContentPage', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible();
+      expect(screen.getByText('保存しました')).toBeVisible();
       act(() => vi.advanceTimersByTime(1_000));
       editAndSave('Second update');
       await act(async () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible();
+      expect(screen.getByText('保存しました')).toBeVisible();
       act(() => vi.advanceTimersByTime(1_000));
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible();
+      expect(screen.getByText('保存しました')).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
@@ -627,9 +855,7 @@ describe('ContentPage', () => {
       target: { value: 'Updated latest page' },
     });
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
-    await waitFor(() =>
-      expect(within(titleRegion).getByText('保存しました')).toBeVisible(),
-    );
+    await waitFor(() => expect(screen.getByText('保存しました')).toBeVisible());
     expect(
       screen.getByRole('link', { name: 'Updated latest page' }),
     ).toBeVisible();
@@ -727,7 +953,7 @@ describe('ContentPage', () => {
       target: { value: 'Draft remains' },
     });
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
-    expect(await within(titleRegion).findByRole('alert')).toHaveTextContent(
+    expect(await screen.findByRole('alert')).toHaveTextContent(
       '保存に失敗しました',
     );
     expect(within(titleRegion).getByRole('textbox')).toHaveValue(
@@ -783,6 +1009,6 @@ describe('ContentPage', () => {
       target: { value: 'Strict saved' },
     });
     fireEvent.click(within(titleRegion).getByRole('button', { name: 'Save' }));
-    expect(await within(titleRegion).findByText('保存しました')).toBeVisible();
+    expect(await screen.findByText('保存しました')).toBeVisible();
   });
 });

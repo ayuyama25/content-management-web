@@ -1,5 +1,6 @@
-import { requestJson } from './api.ts';
+import { ApiRequestError, requestJson } from './api.ts';
 import type {
+  ContentCreateRequest,
   ContentResponse,
   ContentUpdateRequest,
 } from '../types/content.types.ts';
@@ -59,4 +60,29 @@ export async function updateContent(
       signal,
     }),
   );
+}
+
+export async function createContent(
+  payload: ContentCreateRequest,
+  signal?: AbortSignal,
+): Promise<ContentResponse> {
+  let response: unknown;
+  try {
+    response = await requestJson('/content', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    });
+    return parseContent(response);
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      throw error;
+    }
+
+    throw new ApiRequestError(
+      'response',
+      'API response does not match the Content contract',
+    );
+  }
 }

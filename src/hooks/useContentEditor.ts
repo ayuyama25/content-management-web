@@ -6,6 +6,8 @@ import type {
   ContentEditorField,
   ContentEditorFieldView,
   ContentEditorView,
+  ContentFieldError,
+  ContentNotification,
   ContentResponse,
   ContentUpdateRequest,
 } from '../types/content.types.ts';
@@ -13,6 +15,7 @@ import {
   CONTENT_INPUT_SAFE_LIMIT,
   validateContentField,
 } from '../utils/content.validation.ts';
+import { CONTENT_SAVE_FAILURE_MESSAGE } from '../utils/content.messages.ts';
 
 const INVALID_SAVED_CONTENT_MESSAGE =
   '保存済みデータに不備があるため、通常の編集操作では保存できません。';
@@ -24,20 +27,27 @@ type EditorState = {
   body: string;
   editing: Record<ContentEditorField, boolean>;
   composing: Record<ContentEditorField, boolean>;
-  errors: Partial<Record<ContentEditorField, string>>;
+  touched: Record<ContentEditorField, boolean>;
+  errors: Partial<Record<ContentEditorField, ContentFieldError>>;
   success: Record<ContentEditorField, boolean>;
   noticeIds: Record<ContentEditorField, number>;
+  notification?: ContentNotification;
 };
 
 type EditorAction =
   | { type: 'resetContent'; content: ContentResponse }
   | {
       type:
-        'beginEdit' | 'cancel' | 'changeValue' | 'setComposing' | 'setError';
+        | 'beginEdit'
+        | 'cancel'
+        | 'changeValue'
+        | 'setComposing'
+        | 'setError'
+        | 'touch';
       sessionId: number;
       field: ContentEditorField;
       value?: string;
-      error?: string;
+      error?: ContentFieldError;
       composing?: boolean;
     }
   | {
@@ -52,7 +62,13 @@ type EditorAction =
       sessionId: number;
       field: ContentEditorField;
       noticeId: number;
-    };
+    }
+  | {
+      type: 'setNotification';
+      sessionId: number;
+      notification: ContentNotification;
+    }
+  | { type: 'clearNotification'; sessionId: number };
 
 function getEditableValue(value: string | null): string {
   return value ?? '';
@@ -69,6 +85,7 @@ function createEditorState(
     body: getEditableValue(content.body),
     editing: { title: false, body: false },
     composing: { title: false, body: false },
+    touched: { title: false, body: false },
     errors: {},
     success: { title: false, body: false },
     noticeIds: { title: 0, body: 0 },
@@ -108,6 +125,7 @@ function editorReducer(
         ...state,
         [action.field]: action.value ?? state[action.field],
         editing: { ...state.editing, [action.field]: true },
+        touched: { ...state.touched, [action.field]: false },
         errors: { ...state.errors, [action.field]: undefined },
       };
     case 'cancel':
@@ -115,12 +133,15 @@ function editorReducer(
         ...state,
         [action.field]: action.value ?? state[action.field],
         editing: { ...state.editing, [action.field]: false },
+        touched: { ...state.touched, [action.field]: false },
         errors: { ...state.errors, [action.field]: undefined },
         success: { ...state.success, [action.field]: false },
+        notification: undefined,
       };
     case 'changeValue':
       return updateField(state, action.field, {
         [action.field]: action.value ?? '',
+        touched: { ...state.touched, [action.field]: true },
         success: { ...state.success, [action.field]: false },
       });
     case 'setComposing':
@@ -131,10 +152,16 @@ function editorReducer(
           [action.field]: action.composing === true,
         },
       };
+    case 'touch':
+      return {
+        ...state,
+        touched: { ...state.touched, [action.field]: true },
+      };
     case 'setError':
       return {
         ...state,
         errors: { ...state.errors, [action.field]: action.error },
+        touched: { ...state.touched, [action.field]: true },
       };
     case 'saveSucceeded':
       return {
@@ -144,6 +171,7 @@ function editorReducer(
         errors: { ...state.errors, [action.field]: undefined },
         success: { ...state.success, [action.field]: true },
         noticeIds: { ...state.noticeIds, [action.field]: action.noticeId },
+        notification: undefined,
       };
     case 'clearNotice':
       if (state.noticeIds[action.field] !== action.noticeId) {
@@ -153,6 +181,10 @@ function editorReducer(
         ...state,
         success: { ...state.success, [action.field]: false },
       };
+    case 'setNotification':
+      return { ...state, notification: action.notification };
+    case 'clearNotification':
+      return { ...state, notification: undefined };
   }
 }
 
@@ -237,7 +269,10 @@ export function useContentEditor(
   const isSaving = saveInProgress || updateMutation.isPending;
   const isSaveLocked = () => saveLock.current || isSaving;
 
-  const setFieldError = (field: ContentEditorField, error: string) => {
+  const setFieldError = (
+    field: ContentEditorField,
+    error: ContentFieldError,
+  ) => {
     if (isCurrentSession()) {
       dispatch({ type: 'setError', sessionId, field, error });
     }
@@ -250,10 +285,10 @@ export function useContentEditor(
 
     const latestContent = getLatestContent(queryClient, editorContentId);
     if (!latestContent) {
-      setFieldError(
-        field,
-        '保存済みデータを取得できないため編集を開始できません。',
-      );
+      setFieldError(field, {
+        kind: 'technical',
+        message: '保存済みデータを取得できないため編集を開始できません。',
+      });
       return;
     }
 
@@ -271,7 +306,10 @@ export function useContentEditor(
     }
 
     if (value.length > CONTENT_INPUT_SAFE_LIMIT) {
-      setFieldError(field, '安全上限を超える入力は受け付けられません。');
+      setFieldError(field, {
+        kind: 'technical',
+        message: '安全上限を超える入力は受け付けられません。',
+      });
       return;
     }
 
@@ -292,10 +330,10 @@ export function useContentEditor(
 
     const latestContent = getLatestContent(queryClient, editorContentId);
     if (!latestContent) {
-      setFieldError(
-        field,
-        '保存済みデータを取得できないため変更を破棄できません。',
-      );
+      setFieldError(field, {
+        kind: 'technical',
+        message: '保存済みデータを取得できないため変更を破棄できません。',
+      });
       return;
     }
 
@@ -315,10 +353,11 @@ export function useContentEditor(
     const targetValue = editorState[field];
     const targetValidation = validateContentField(field, targetValue);
     if (!targetValidation.valid) {
-      setFieldError(
-        field,
-        targetValidation.message ?? '入力内容を確認してください。',
-      );
+      setFieldError(field, {
+        kind: 'validation',
+        code: targetValidation.code,
+        message: targetValidation.message ?? '入力内容を確認してください。',
+      });
       return;
     }
 
@@ -328,10 +367,10 @@ export function useContentEditor(
       await queryClient.cancelQueries({ queryKey: contentsQueryKey });
       const latestContent = getLatestContent(queryClient, editorContentId);
       if (!latestContent) {
-        setFieldError(
-          field,
-          '保存済みデータを取得できないため保存できません。',
-        );
+        setFieldError(field, {
+          kind: 'technical',
+          message: '保存済みデータを取得できないため保存できません。',
+        });
         return;
       }
 
@@ -347,15 +386,18 @@ export function useContentEditor(
       };
 
       if (!validations.title.valid && !validations.body.valid) {
-        setFieldError(field, INVALID_SAVED_CONTENT_MESSAGE);
+        setFieldError(field, {
+          kind: 'validation',
+          message: INVALID_SAVED_CONTENT_MESSAGE,
+        });
         return;
       }
 
       if (!validations[otherField].valid) {
-        setFieldError(
-          field,
-          `${otherField === 'title' ? 'タイトル' : '本文'}を先に登録・修正してください。`,
-        );
+        setFieldError(field, {
+          kind: 'validation',
+          message: `${otherField === 'title' ? 'タイトル' : '本文'}を先に登録・修正してください。`,
+        });
         return;
       }
 
@@ -399,7 +441,14 @@ export function useContentEditor(
       }, 2_000);
     } catch {
       if (isCurrentSession()) {
-        setFieldError(field, '保存に失敗しました。再試行してください。');
+        dispatch({
+          type: 'setNotification',
+          sessionId,
+          notification: {
+            kind: 'error',
+            message: CONTENT_SAVE_FAILURE_MESSAGE,
+          },
+        });
       }
     } finally {
       saveLock.current = false;
@@ -424,6 +473,7 @@ export function useContentEditor(
         savedValue !== undefined &&
         value !== savedValue,
       isComposing: editorState.composing[field],
+      isTouched: editorState.touched[field],
       validation: validateContentField(field, value),
       error: editorState.errors[field],
       isSuccessVisible: editorState.success[field],
@@ -439,10 +489,21 @@ export function useContentEditor(
     body: bodyView,
     hasUnsavedChanges: titleView.isDirty || bodyView.isDirty,
     isSaving,
+    notification: editorState.notification,
     beginEdit,
     changeValue,
     setComposing,
+    touch: (field) => {
+      if (!isSaveLocked()) {
+        dispatch({ type: 'touch', sessionId, field });
+      }
+    },
     save: (field) => void save(field),
     cancel,
+    dismissNotification: () => {
+      if (!isSaveLocked() && isCurrentSession()) {
+        dispatch({ type: 'clearNotification', sessionId });
+      }
+    },
   };
 }

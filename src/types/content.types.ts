@@ -23,9 +23,16 @@ export type ContentListItem = {
 export type ContentPageOutletContext = {
   selectedContent?: ContentResponse;
   editor?: ContentEditorView;
+  creation?: ContentCreationView;
+  successNotification?: ContentSuccessNotification;
 };
 
 export type ContentUpdateRequest = {
+  title: string;
+  body: string;
+};
+
+export type ContentCreateRequest = {
   title: string;
   body: string;
 };
@@ -35,6 +42,30 @@ export type ContentEditorField = 'title' | 'body';
 export type ContentValidationResult = {
   valid: boolean;
   message?: string;
+  code?: ContentValidationErrorCode;
+  length?: number;
+};
+
+export type ContentValidationErrorCode = 'required' | 'length' | 'safeLimit';
+
+export type ContentFieldErrorKind =
+  'validation' | 'technical' | 'communication';
+
+export type ContentFieldError = {
+  kind: ContentFieldErrorKind;
+  message: string;
+  code?: ContentValidationErrorCode;
+};
+
+export type ContentNotification = {
+  kind: 'error';
+  message: string;
+};
+
+export type ContentSuccessNotification = {
+  contentId: number;
+  field: ContentEditorField;
+  operation: 'create' | 'update';
 };
 
 export type ContentEditorFieldView = {
@@ -42,8 +73,9 @@ export type ContentEditorFieldView = {
   isEditing: boolean;
   isDirty: boolean;
   isComposing: boolean;
+  isTouched: boolean;
   validation: ContentValidationResult;
-  error?: string;
+  error?: ContentFieldError;
   isSuccessVisible: boolean;
 };
 
@@ -53,9 +85,39 @@ export type ContentEditorView = {
   body: ContentEditorFieldView;
   hasUnsavedChanges: boolean;
   isSaving: boolean;
+  notification?: ContentNotification;
   beginEdit: (field: ContentEditorField) => void;
   changeValue: (field: ContentEditorField, value: string) => void;
   setComposing: (field: ContentEditorField, isComposing: boolean) => void;
+  touch: (field: ContentEditorField) => void;
   save: (field: ContentEditorField) => void;
   cancel: (field: ContentEditorField) => void;
+  dismissNotification: () => void;
+};
+
+export type ContentCreationFieldView = {
+  value: string;
+  isComposing: boolean;
+  isTouched: boolean;
+  validation: ContentValidationResult;
+  error?: ContentFieldError;
+};
+
+export type ContentCreationView = {
+  title: ContentCreationFieldView;
+  body: ContentCreationFieldView;
+  isSaving: boolean;
+  isRefreshing: boolean;
+  hasResultUnknown: boolean;
+  canRetry: boolean;
+  notification?: ContentNotification;
+  canSave: boolean;
+  changeValue: (field: ContentEditorField, value: string) => void;
+  setComposing: (field: ContentEditorField, isComposing: boolean) => void;
+  touch: (field: ContentEditorField) => void;
+  save: () => void;
+  retrySave: () => void;
+  refreshList: () => void;
+  dismissNotification: () => void;
+  cancel: () => void;
 };

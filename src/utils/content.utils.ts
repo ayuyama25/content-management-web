@@ -1,6 +1,8 @@
 import type { ContentResponse } from '../types/content.types.ts';
 
 export const CONTENT_ROUTE = 'content/:id';
+export const NEW_CONTENT_PATH = '/content/new';
+export const NEW_CONTENT_ROUTE = 'content/new';
 
 export function getContentPath(id: number): string {
   return `/content/${id}`;
@@ -46,6 +48,10 @@ export function getContentIdFromPath(pathname: string): number | undefined {
 
 export function isContentPath(pathname: string): boolean {
   return pathname.startsWith('/content/');
+}
+
+export function isNewContentPath(pathname: string): boolean {
+  return pathname === NEW_CONTENT_PATH || pathname === `${NEW_CONTENT_PATH}/`;
 }
 
 export function getContentTitle(title: string | null): string {

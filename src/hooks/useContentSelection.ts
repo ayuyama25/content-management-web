@@ -6,6 +6,7 @@ import {
   getContentPath,
   getLatestContent,
   isContentPath,
+  isNewContentPath,
 } from '../utils/content.utils.ts';
 
 type ContentLocationState = {
@@ -31,10 +32,15 @@ export function useContentSelection(contents: ContentResponse[]) {
   const locationState = getLocationState(location.state);
   const selectedId = getContentIdFromPath(location.pathname);
   const selectedContent = contents.find((content) => content.id === selectedId);
+  const isNewContent = isNewContentPath(location.pathname);
   const showList = location.pathname === '/' && locationState.showList === true;
   const hasInvalidId =
-    contents.length > 0 && isContentPath(location.pathname) && !selectedContent;
-  const shouldRedirect = contents.length > 0 && !selectedContent && !showList;
+    contents.length > 0 &&
+    isContentPath(location.pathname) &&
+    !isNewContent &&
+    !selectedContent;
+  const shouldRedirect =
+    contents.length > 0 && !selectedContent && !showList && !isNewContent;
 
   useEffect(() => {
     if (!shouldRedirect) {
@@ -54,6 +60,7 @@ export function useContentSelection(contents: ContentResponse[]) {
     selectedContent,
     selectedId,
     showList,
+    isNewContent,
     isRedirecting: shouldRedirect,
     hasInvalidIdNotice: locationState.invalidIdNotice === true,
   };

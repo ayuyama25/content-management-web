@@ -37,6 +37,8 @@ export function validateContentField(
     return {
       valid: false,
       message: `${rule.label}が安全上限を超えています。入力を短くしてください。`,
+      code: 'safeLimit',
+      length: value.length,
     };
   }
 
@@ -44,6 +46,7 @@ export function validateContentField(
     return {
       valid: false,
       message: `${rule.label}を入力してください。`,
+      code: 'required',
     };
   }
 
@@ -52,8 +55,25 @@ export function validateContentField(
     return {
       valid: false,
       message: `${rule.label}は${rule.min}〜${rule.max}文字で入力してください。`,
+      code: 'length',
+      length,
     };
   }
 
   return { valid: true };
+}
+
+export function getContentValidationMessage(
+  value: string,
+  result: ContentValidationResult,
+): string | undefined {
+  if (result.valid || !result.message) {
+    return undefined;
+  }
+
+  if (result.code !== 'length') {
+    return result.message;
+  }
+
+  return `${result.message} 現在${result.length ?? countGraphemeClusters(value)}文字です。`;
 }
