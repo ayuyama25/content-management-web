@@ -1,4 +1,4 @@
-import { ApiRequestError, requestJson } from './api.ts';
+import { ApiRequestError, request, requestJson } from './api.ts';
 import type {
   ContentCreateRequest,
   ContentResponse,
@@ -85,4 +85,14 @@ export async function createContent(
       'API response does not match the Content contract',
     );
   }
+}
+
+export async function deleteContent(
+  id: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  await request(`/content/${id}`, {
+    method: 'DELETE',
+    signal,
+  });
 }

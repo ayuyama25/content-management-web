@@ -17,6 +17,8 @@ type ContentSidebarProps = {
   onStartEditing: () => void;
   onFinishEditing: () => void;
   onCreate: () => void;
+  onDelete: (id: number) => void;
+  focusItemId?: number;
 };
 
 export function ContentSidebar({
@@ -30,6 +32,8 @@ export function ContentSidebar({
   onStartEditing,
   onFinishEditing,
   onCreate,
+  onDelete,
+  focusItemId,
 }: ContentSidebarProps) {
   return (
     <nav
@@ -57,6 +61,9 @@ export function ContentSidebar({
         isInteractionLocked={isInteractionLocked}
         isDraftActive={isDraftActive}
         isDraftSelected={isDraftSelected}
+        isListEditing={isListEditing}
+        onDelete={onDelete}
+        focusItemId={focusItemId}
       />
       <div className="shrink-0 border-t border-content-border bg-content-sidebar p-4">
         {isListEditing ? (

@@ -5,7 +5,8 @@ type IconButtonProps = Omit<
   'children'
 > & {
   icon: string;
-  tone?: 'primary' | 'muted' | 'outline';
+  label?: string;
+  tone?: 'primary' | 'muted' | 'outline' | 'danger';
 };
 
 export function IconButton({
@@ -14,6 +15,7 @@ export function IconButton({
   className = '',
   type = 'button',
   'aria-label': ariaLabel,
+  label = ariaLabel,
   ...props
 }: IconButtonProps) {
   return (
@@ -26,15 +28,17 @@ export function IconButton({
           ? 'bg-content-button hover:bg-content-primary'
           : tone === 'outline'
             ? 'border border-content-action bg-white text-content-action hover:bg-content-selected'
-            : 'bg-content-button-muted hover:bg-content-muted'
+            : tone === 'danger'
+              ? 'bg-transparent text-red-600 hover:bg-transparent'
+              : 'bg-content-button-muted hover:bg-content-muted'
       } ${className}`}
     >
       <img src={icon} alt="" className="size-6" />
-      {ariaLabel && (
+      {label && (
         <span
-          className={`text-xs font-medium leading-3 ${tone === 'outline' ? 'text-content-action' : 'text-white'}`}
+          className={`text-xs font-medium leading-3 ${tone === 'outline' || tone === 'danger' ? (tone === 'danger' ? 'text-red-600' : 'text-content-action') : 'text-white'}`}
         >
-          {ariaLabel}
+          {label}
         </span>
       )}
     </button>

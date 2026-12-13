@@ -68,13 +68,13 @@ export function useContentListKeyboard({
     accelerationRef.current = null;
   };
 
-  const focusItem = (id: number) => {
+  const focusItem = useCallback((id: number) => {
     const nextElement = itemRefs.current.get(id);
     if (nextElement) {
       nextElement.focus({ preventScroll: true });
       nextElement.scrollIntoView?.({ block: 'nearest' });
     }
-  };
+  }, []);
 
   const scrollItemIntoView = useCallback((id: number) => {
     itemRefs.current.get(id)?.scrollIntoView?.({ block: 'nearest' });
@@ -183,6 +183,7 @@ export function useContentListKeyboard({
 
   return {
     listRef,
+    focusItem,
     scrollItemIntoView,
     setItemRef: (id: number, element: HTMLAnchorElement | null) => {
       if (element) {

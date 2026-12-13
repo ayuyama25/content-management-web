@@ -35,6 +35,28 @@ export function getLatestContent(
   }, undefined);
 }
 
+export function getContentIdAfterDeletion(
+  contents: ContentResponse[],
+  deletedId: number,
+  selectedId?: number,
+): number | undefined {
+  if (selectedId !== deletedId) {
+    return selectedId;
+  }
+
+  const sortedContents = sortContents(contents);
+  const deletedIndex = sortedContents.findIndex(
+    (content) => content.id === deletedId,
+  );
+  if (deletedIndex < 0) {
+    return undefined;
+  }
+
+  return (
+    sortedContents[deletedIndex + 1]?.id ?? sortedContents[deletedIndex - 1]?.id
+  );
+}
+
 export function getContentIdFromPath(pathname: string): number | undefined {
   const match = pathname.match(/^\/content\/(\d+)\/?$/);
 

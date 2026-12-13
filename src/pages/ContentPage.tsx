@@ -5,14 +5,22 @@ import {
   useContentCreation,
 } from '../hooks/useContentCreation.ts';
 import { useContentSelection } from '../hooks/useContentSelection.ts';
+import { useContentDeletion } from '../hooks/useContentDeletion.ts';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ContentLayout } from '../components/content/ContentLayout.tsx';
 import { ContentSidebar } from '../components/content/ContentSidebar.tsx';
 import { StatusPanel } from '../components/common/StatusPanel.tsx';
-import type { ContentSuccessNotification } from '../types/content.types.ts';
+import { ConfirmDialog } from '../components/common/ConfirmDialog.tsx';
+import { ContentNotification } from '../components/common/ContentNotification.tsx';
+import { ContentSuccessNotice } from '../components/common/ContentSuccessNotice.tsx';
+import type {
+  ContentListItem,
+  ContentSuccessNotification,
+} from '../types/content.types.ts';
 import {
   getContentPath,
+  getContentIdAfterDeletion,
   getContentTitle,
   getLatestContent,
   NEW_CONTENT_PATH,
@@ -139,6 +147,11 @@ function ContentEditorWorkspace({
   const [successNotification, setSuccessNotification] =
     useState<ContentSuccessNotification>();
   const [isListEditing, setIsListEditing] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ContentListItem>();
+  const [focusItemId, setFocusItemId] = useState<number>();
+  const [deleteSuccess, setDeleteSuccess] = useState<{
+    message: string;
+  }>();
   const creationCounter = useRef(0);
   const editor = useContentEditor(selection.selectedContent);
   const creation = useContentCreation({
@@ -172,6 +185,24 @@ function ContentEditorWorkspace({
     },
     refetchContents,
   });
+  const deletion = useContentDeletion({
+    onDeleted: (deletedId, contentsBeforeDeletion, successMessage) => {
+      const nextId = getContentIdAfterDeletion(
+        contentsBeforeDeletion,
+        deletedId,
+        selection.selectedId,
+      );
+      setFocusItemId(nextId);
+      setDeleteSuccess({ message: successMessage });
+      if (selection.selectedId === deletedId) {
+        void navigate(nextId ? getContentPath(nextId) : '/', {
+          replace: true,
+          flushSync: true,
+          state: nextId ? undefined : { showList: true },
+        });
+      }
+    },
+  });
 
   useEffect(() => {
     if (!successNotification) {
@@ -184,8 +215,24 @@ function ContentEditorWorkspace({
 
     return () => clearTimeout(timer);
   }, [successNotification]);
+  useEffect(() => {
+    if (!deleteSuccess) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setDeleteSuccess(undefined);
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [deleteSuccess]);
   const isInteractionLocked =
-    editor?.isSaving || creation?.isSaving || creation?.isRefreshing;
+    editor?.isSaving ||
+    creation?.isSaving ||
+    creation?.isRefreshing ||
+    deletion.isDeleting ||
+    deletion.isRefreshing ||
+    deletion.isBlocked;
 
   useEffect(() => {
     if (
@@ -293,6 +340,33 @@ function ContentEditorWorkspace({
     }
   }, [isInteractionLocked]);
 
+  const handleDeleteRequest = useCallback(
+    (id: number) => {
+      if (isInteractionLocked) {
+        return;
+      }
+
+      const target = listItems.find((item) => item.id === id);
+      if (target) {
+        setDeleteTarget(target);
+        if (selection.selectedId !== id) {
+          void navigate(getContentPath(id));
+        }
+      }
+    },
+    [isInteractionLocked, listItems, navigate, selection.selectedId],
+  );
+
+  const handleDeleteConfirm = useCallback(() => {
+    if (!deleteTarget) {
+      return;
+    }
+
+    const targetId = deleteTarget.id;
+    setDeleteTarget(undefined);
+    deletion.deleteContent(targetId);
+  }, [deleteTarget, deletion]);
+
   const showSidebarOnMobile =
     selection.showList ||
     (!selection.selectedContent && !selection.isNewContent);
@@ -316,10 +390,25 @@ function ContentEditorWorkspace({
           onStartEditing={handleStartListEditing}
           onFinishEditing={handleFinishListEditing}
           onCreate={handleCreate}
+          onDelete={handleDeleteRequest}
+          focusItemId={focusItemId}
         />
       )}
       detail={
         <>
+          {deletion.notification && (
+            <ContentNotification
+              notification={deletion.notification}
+              onClose={
+                deletion.isBlocked ? undefined : deletion.dismissNotification
+              }
+              onAction={deletion.refreshList}
+            />
+          )}
+          <ContentSuccessNotice
+            visible={deleteSuccess !== undefined}
+            message={deleteSuccess?.message ?? ''}
+          />
           {selection.hasInvalidIdNotice && contents.length > 0 && (
             <div
               role="status"
@@ -354,6 +443,20 @@ function ContentEditorWorkspace({
               }}
             />
           )}
+          <ConfirmDialog
+            open={
+              deleteTarget !== undefined &&
+              selection.selectedId === deleteTarget.id &&
+              selection.selectedContent?.id === deleteTarget.id
+            }
+            title="ページを削除しますか？"
+            message={`「${deleteTarget?.title ?? ''}」を削除します。削除したページは元に戻せません。`}
+            cancelLabel="キャンセル"
+            confirmLabel="削除"
+            destructive
+            onCancel={() => setDeleteTarget(undefined)}
+            onConfirm={handleDeleteConfirm}
+          />
         </>
       }
     />

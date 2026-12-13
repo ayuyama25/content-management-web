@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { ContentResponse } from '../types/content.types.ts';
 import {
@@ -41,6 +41,8 @@ export function useContentSelection(contents: ContentResponse[]) {
     !selectedContent;
   const shouldRedirect =
     contents.length > 0 && !selectedContent && !showList && !isNewContent;
+  const [dismissedInvalidNoticeKey, setDismissedInvalidNoticeKey] =
+    useState<string>();
 
   useEffect(() => {
     if (!shouldRedirect) {
@@ -56,12 +58,26 @@ export function useContentSelection(contents: ContentResponse[]) {
     }
   }, [hasInvalidId, navigate, shouldRedirect, contents]);
 
+  useEffect(() => {
+    if (!locationState.invalidIdNotice) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setDismissedInvalidNoticeKey(location.key);
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [location.key, locationState.invalidIdNotice]);
+
   return {
     selectedContent,
     selectedId,
     showList,
     isNewContent,
     isRedirecting: shouldRedirect,
-    hasInvalidIdNotice: locationState.invalidIdNotice === true,
+    hasInvalidIdNotice:
+      locationState.invalidIdNotice &&
+      dismissedInvalidNoticeKey !== location.key,
   };
 }

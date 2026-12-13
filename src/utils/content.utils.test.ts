@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getContentIdFromPath,
+  getContentIdAfterDeletion,
   getContentPath,
   getContentTitle,
   getLatestContent,
@@ -40,6 +41,16 @@ describe('content utilities', () => {
 
   it('selects the most recently updated content', () => {
     expect(getLatestContent(contents)?.id).toBe(1);
+  });
+
+  it('selects the next or previous content after deleting the selected item', () => {
+    expect(getContentIdAfterDeletion(contents, 2, 2)).toBe(3);
+    expect(getContentIdAfterDeletion(contents, 3, 3)).toBe(2);
+    expect(getContentIdAfterDeletion([contents[0]], 2, 2)).toBeUndefined();
+  });
+
+  it('keeps the current selection when deleting another item', () => {
+    expect(getContentIdAfterDeletion(contents, 2, 1)).toBe(1);
   });
 
   it('shares one URL rule for content links and parsing', () => {

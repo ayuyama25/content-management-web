@@ -14,10 +14,10 @@ export class ApiRequestError extends Error {
   }
 }
 
-export async function requestJson(
+export async function request(
   path: string,
   init?: RequestInit,
-): Promise<unknown> {
+): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, init);
@@ -33,6 +33,14 @@ export async function requestJson(
     );
   }
 
+  return response;
+}
+
+export async function requestJson(
+  path: string,
+  init?: RequestInit,
+): Promise<unknown> {
+  const response = await request(path, init);
   try {
     return await response.json();
   } catch {

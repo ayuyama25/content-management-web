@@ -37,14 +37,32 @@ const contents: ContentResponse[] = [
   },
 ];
 
+const threeContents: ContentResponse[] = [
+  ...contents,
+  {
+    id: 3,
+    title: 'Newest page',
+    body: 'Newest body',
+    createdAt: '2026-01-03T00:00:00.000Z',
+    updatedAt: '2026-01-04T00:00:00.000Z',
+  },
+];
+
 function renderContentPage(
   initialEntry: string,
   response = contents,
   strictMode = false,
   postFailure: 'unknown' | 'unknown-refresh-fails' | undefined = undefined,
+  deleteFailure:
+    | 'clear'
+    | 'unknown'
+    | 'unknown-deleted'
+    | 'unknown-refresh-fails'
+    | undefined = undefined,
 ) {
   let serverContents = [...response];
   let postResultUnknown = false;
+  let deleteResultUnknown = false;
   vi.stubGlobal(
     'fetch',
     vi.fn().mockImplementation(async (input, init) => {
@@ -94,8 +112,44 @@ function renderContentPage(
         }
       }
 
+      if (init?.method === 'DELETE') {
+        if (deleteFailure === 'clear') {
+          return { ok: false, status: 403, json: async () => ({}) };
+        }
+        if (deleteFailure?.startsWith('unknown')) {
+          deleteResultUnknown = true;
+          const contentId = Number(
+            String(input).match(/\/content\/(\d+)$/)?.[1],
+          );
+          if (deleteFailure === 'unknown-deleted') {
+            serverContents = serverContents.filter(
+              (content) => content.id !== contentId,
+            );
+          }
+          if (deleteFailure !== 'unknown-refresh-fails') {
+            throw new TypeError('Delete network failure');
+          }
+          throw new TypeError('Delete refresh failure');
+        }
+
+        const contentId = Number(String(input).match(/\/content\/(\d+)$/)?.[1]);
+        serverContents = serverContents.filter(
+          (content) => content.id !== contentId,
+        );
+        return {
+          ok: true,
+          status: 204,
+          json: async () => {
+            throw new Error('204 responses must not be parsed as JSON');
+          },
+        };
+      }
+
       if (postResultUnknown && postFailure === 'unknown-refresh-fails') {
         throw new TypeError('Refresh failed');
+      }
+      if (deleteResultUnknown && deleteFailure === 'unknown-refresh-fails') {
+        throw new TypeError('Delete refresh failed');
       }
 
       return { ok: true, json: async () => serverContents };
@@ -262,6 +316,258 @@ describe('ContentPage', () => {
     });
   });
 
+  it('deletes a selected page after confirmation and selects the next page', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+
+    expect(
+      screen.getByRole('heading', { name: 'ページを削除しますか？' }),
+    ).toBeVisible();
+    expect(
+      screen
+        .getByRole('heading', { name: 'ページを削除しますか？' })
+        .closest('dialog'),
+    ).toHaveAttribute('aria-describedby', 'confirm-dialog-message');
+    const fetchMock = vi.mocked(fetch);
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/2');
+    });
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(1);
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
+    expect(await screen.findByText('削除しました')).toBeVisible();
+  });
+
+  it('keeps the deletion target selection without showing an invalid ID notice', async () => {
+    const router = renderContentPage('/content/1', threeContents);
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+    fireEvent.click(await screen.findByRole('button', { name: '削除' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/2');
+    });
+    expect(await screen.findByText('削除しました')).toBeVisible();
+    expect(
+      screen.queryByText(
+        '指定されたページが見つからないため、最新更新ページを表示しています。',
+      ),
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+  });
+
+  it('does not delete when the confirmation is cancelled', async () => {
+    renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+    fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }));
+
+    expect(
+      screen.queryByRole('heading', { name: 'ページを削除しますか？' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'First page' })).toBeVisible();
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(0);
+  });
+
+  it('selects an unselected page before opening its delete confirmation', async () => {
+    const router = renderContentPage('/content/1');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Latest pageを削除' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/2');
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'Latest page' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('heading', { name: 'ページを削除しますか？' }),
+    ).toBeVisible();
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'キャンセル' }));
+    expect(router.state.location.pathname).toBe('/content/2');
+    expect(screen.getByRole('heading', { name: 'Latest page' })).toBeVisible();
+  });
+
+  it('preserves state and does not retry automatically after a clear delete failure', async () => {
+    const router = renderContentPage(
+      '/content/1',
+      contents,
+      false,
+      undefined,
+      'clear',
+    );
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+
+    expect(
+      await screen.findByText('削除に失敗しました。再試行してください。'),
+    ).toBeVisible();
+    expect(router.state.location.pathname).toBe('/content/1');
+    expect(screen.getByRole('heading', { name: 'First page' })).toBeVisible();
+  });
+
+  it('checks the list after an unknown delete result without sending DELETE again', async () => {
+    const router = renderContentPage(
+      '/content/1',
+      contents,
+      false,
+      undefined,
+      'unknown-deleted',
+    );
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/content/2');
+    });
+    expect(await screen.findByText('対象ページは削除済みです。')).toBeVisible();
+    expect(screen.queryByText('削除しました')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Latest pageを削除' }),
+    ).not.toHaveTextContent('First page');
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(1);
+  });
+
+  it('keeps the page when deletion remains unconfirmed', async () => {
+    renderContentPage('/content/1', contents, false, undefined, 'unknown');
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+
+    expect(
+      await screen.findByText(
+        '削除結果を確認できません。対象ページを確認してから再試行してください。',
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'First page' })).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '削除を再試行' }),
+    ).not.toBeInTheDocument();
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.filter(([, init]) => init?.method === 'DELETE'),
+    ).toHaveLength(1);
+  });
+
+  it('blocks deletion until the list can be refreshed after an unknown result', async () => {
+    renderContentPage(
+      '/content/1',
+      contents,
+      false,
+      undefined,
+      'unknown-refresh-fails',
+    );
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+
+    expect(
+      await screen.findByText(
+        '一覧の再取得に失敗しました。時間をおいて再度お試しください。',
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: '一覧を再取得' })).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'First pageを削除' }),
+    ).toBeDisabled();
+  });
+
+  it('shows the empty state after deleting the last page', async () => {
+    const router = renderContentPage('/content/1', [contents[0]]);
+
+    await screen.findByRole('heading', { name: 'First page' });
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'コンテンツ一覧' }),
+      ).getByRole('button', { name: 'Edit' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'First pageを削除' }));
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+    });
+    expect(await screen.findByText('ページがありません。')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
+  });
+
   it('keeps the draft and prevents automatic retry when POST result is unknown', async () => {
     const router = renderContentPage('/content/1', contents, false, 'unknown');
 
@@ -354,6 +660,16 @@ describe('ContentPage', () => {
         '指定されたページが見つからないため、最新更新ページを表示しています。',
       ),
     ).toBeVisible();
+    await waitFor(
+      () => {
+        expect(
+          screen.queryByText(
+            '指定されたページが見つからないため、最新更新ページを表示しています。',
+          ),
+        ).not.toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
   });
 
   it('keeps the root route as a list view after mobile back navigation', async () => {

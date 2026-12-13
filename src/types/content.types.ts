@@ -60,6 +60,9 @@ export type ContentFieldError = {
 export type ContentNotification = {
   kind: 'error';
   message: string;
+  action?: {
+    label: string;
+  };
 };
 
 export type ContentSuccessNotification = {
