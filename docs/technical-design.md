@@ -95,7 +95,15 @@ Phase 4以降のContent画面は、次の責務で管理する。Content固有�
 - `types/`：業務単位の共有型
 - `test/`：テスト共通基盤・結合テスト
 
-選択中IDと初期選択・無効ID補正は`useContentSelection`へ一元化し、UIコンポーネントは選択済みデータと選択IDをPropsまたはOutlet contextで受け取る。URL生成と解析は`utils/content.utils.ts`の共通関数を使用する。モバイルで一覧へ戻る際の`showList`は表示モードを示す一時的なRouter stateであり、保存済みページの選択状態の正本は引き続きURLとする。編集中の状態は後続PhaseでReact stateとして追加する。
+選択中IDと初期選択・無効ID補正は`useContentSelection`へ一元化し、UIコンポーネントは選択済みデータと選択IDをPropsまたはOutlet contextで受け取る。URL生成と解析は`utils/content.utils.ts`の共通関数を使用する。モバイルで一覧へ戻る際の`showList`は表示モードを示す一時的なRouter stateであり、保存済みページの選択状態の正本は引き続きURLとする。
+
+Phase 5の編集状態は`ContentPage`配下の`useContentEditor`で、現在選択中の1コンテンツについてだけ保持する。タイトルと本文の入力値・編集状態・通知状態はフィールド単位で管理し、dirty、文字数、バリデーション、Save活性状態は保存済みQuery cacheと入力値から導出する。同じページの再選択、モバイル一覧への一時遷移、サイドバーの幅変更・折りたたみではHookを破棄せず入力を保持し、別ページ選択が確定した時だけ明示的な状態遷移で新しい保存済み値へ初期化する。
+
+`ContentEditorWorkspace`ではコンテンツIDをReactの`key`に使用しない。`ContentLayout`を安定して保持することで、サイドバー幅、折りたたみ状態、一覧スクロール位置をコンテンツ切替で失わない。`useContentEditor`のReducerは`resetContent`を編集対象全体の初期化・破棄専用Actionとし、入力変更・Cancel・保存結果はフィールド単位のActionとして扱う。Router stateに選択IDを保持せず、詳細表示の選択対象はURLから導出する。一覧への遷移では編集セッションを保持し、異なる有効IDへの遷移確定時だけ編集セッションを切り替える。
+
+保存成功通知は編集状態と同じReducer内でも通知フィールドだけを変更するActionとして管理する。タイマーは通知IDと編集セッションIDを保持し、古いタイマーやA→B→A遷移後の古い非同期処理はReducerで無視する。Mutation完了後のQuery cache更新も対象IDと現在の編集セッションを確認してから行う。StrictModeのEffect再実行に依存せず、Effectのセットアップ時にセッション識別子を設定し、クリーンアップ時は現在の識別子だけを解除する。
+
+将来の離脱制御は、編集Hookの`contentId`・`hasUnsavedChanges`・保存状態を参照する画面統括層に配置する。遷移の許可・中止の判断と編集状態の破棄を分離し、遷移が確定した後のID変更で`resetContent`を実行する。Phase 5では`useBlocker`、`beforeunload`、確認ダイアログを実装しない。
 
 `StatusPanel`は画面全体用とペイン内用の表示をvariantで切り替え、`main`要素を入れ子にしない。これによりローディング・エラー・空状態を同じUI責務で表示しつつ、レイアウトの親要素を壊さない。
 
@@ -107,6 +115,19 @@ Phase 4以降のContent画面は、次の責務で管理する。Content固有�
 
 ContentLayoutはPCの幅変更・折りたたみだけを担当し、モバイルでは既存の一覧/詳細切り替えを優先する。サイドバーと詳細にはそれぞれ`overflow-y-auto`を設定し、レイアウト変更でQuery cache、URL選択状態、後続Phaseの編集中React stateを破棄しない。
 
+### Phase 5の独立保存
+
+- `ContentFieldEditor`はタイトル・本文に共通する閲覧、編集、保存、Cancel、状態表示を扱い、入力UIの差分は最小限の条件分岐に留める。
+- PUTは保存対象の入力値と、保存処理直前にQuery cacheから取得した非対象項目の最新保存値を送信する。非対象項目も同じ業務バリデーションで検証し、不正ならAPI通信を行わず修正を促す。
+- 保存は単一Mutationとロックで排他し、保存中は入力、Edit、Save、Cancel、ページ切替、モバイル一覧復帰を制限する。リサイズ、折りたたみ、スクロールは許可する。
+- 保存前に`contents` Queryをキャンセルし、成功した検証済みPUTレスポンスをQuery cacheへ直接反映する。不要な一覧再取得、楽観的更新、自動再試行は行わない。保存失敗時は入力・編集状態を保持する。
+- 成功通知は対象フィールド付近に約2秒表示し、失敗通知は再操作まで表示する。Phase 7で離脱確認を追加する。
+- `contentsQueryKey`は共有定義から取得処理とMutation処理で参照する。保存直前に対象データをQuery cacheから取得できない場合は古いPropsへフォールバックせず、API通信を行わない。PUT成功レスポンスのIDはリクエストIDと照合する。
+
+### 未保存変更とPhase 7の接続
+
+Phase 5では離脱確認、`useBlocker`、`beforeunload`を実装しない。`ContentEditorView`から現在の編集中コンテンツIDと`hasUnsavedChanges`を導出可能にし、モバイル一覧表示中も同じ編集管理単位から参照できるようにする。Phase 7ではContent画面の遷移統括層にReact Routerの遷移ブロックとブラウザ離脱警告を追加し、URL変化そのものではなく未保存入力が失われる場合だけ確認する。確認で遷移を中止した場合は管理単位を維持し、破棄を許可して遷移が確定した場合だけ対象ID変更による管理単位の再生成を行う。
+
 ### 後続Phaseで確認する技術論点
 
 - 現行バックエンドの起動、接続・エラー・検証仕様（既調査内容を再利用）。
@@ -114,7 +135,7 @@ ContentLayoutはPCの幅変更・折りたたみだけを担当し、モバイ�
 - PUTの非対象項目のnull/不正値処理、保存時のcache直接更新・再取得競合。
 - 初回POST応答喪失時の重複作成リスク、同一画面内の更新排他。
 - Vite proxy経由の実API疎通、`/api` rewrite、将来のAPIベースURL切替。
-- `Intl.Segmenter`、IME、貼り付け、選択範囲置換の扱い。
+- `Intl.Segmenter`、IME、貼り付け、選択範囲置換の実ブラウザ挙動。
 - 採用予定ライブラリのpeer dependencyとlockfileへの反映。
 
 ## 3. 独立保存と作成・削除の実現方法

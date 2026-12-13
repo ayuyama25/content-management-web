@@ -6,12 +6,14 @@ type ContentSidebarProps = {
   items: ContentListItem[];
   selectedId?: number;
   onCollapse: () => void;
+  isInteractionLocked?: boolean;
 };
 
 export function ContentSidebar({
   items,
   selectedId,
   onCollapse,
+  isInteractionLocked = false,
 }: ContentSidebarProps) {
   return (
     <nav
@@ -33,7 +35,11 @@ export function ContentSidebar({
           <PanelLeftCloseIcon />
         </button>
       </div>
-      <ContentList items={items} selectedId={selectedId} />
+      <ContentList
+        items={items}
+        selectedId={selectedId}
+        isInteractionLocked={isInteractionLocked}
+      />
     </nav>
   );
 }

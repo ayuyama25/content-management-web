@@ -22,4 +22,40 @@ export type ContentListItem = {
 
 export type ContentPageOutletContext = {
   selectedContent?: ContentResponse;
+  editor?: ContentEditorView;
+};
+
+export type ContentUpdateRequest = {
+  title: string;
+  body: string;
+};
+
+export type ContentEditorField = 'title' | 'body';
+
+export type ContentValidationResult = {
+  valid: boolean;
+  message?: string;
+};
+
+export type ContentEditorFieldView = {
+  value: string;
+  isEditing: boolean;
+  isDirty: boolean;
+  isComposing: boolean;
+  validation: ContentValidationResult;
+  error?: string;
+  isSuccessVisible: boolean;
+};
+
+export type ContentEditorView = {
+  contentId: number;
+  title: ContentEditorFieldView;
+  body: ContentEditorFieldView;
+  hasUnsavedChanges: boolean;
+  isSaving: boolean;
+  beginEdit: (field: ContentEditorField) => void;
+  changeValue: (field: ContentEditorField, value: string) => void;
+  setComposing: (field: ContentEditorField, isComposing: boolean) => void;
+  save: (field: ContentEditorField) => void;
+  cancel: (field: ContentEditorField) => void;
 };

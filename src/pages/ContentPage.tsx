@@ -1,4 +1,5 @@
 import { useContents } from '../hooks/useContents.ts';
+import { useContentEditor } from '../hooks/useContentEditor.ts';
 import { useContentSelection } from '../hooks/useContentSelection.ts';
 import { Outlet } from 'react-router-dom';
 import { ContentLayout } from '../components/content/ContentLayout.tsx';
@@ -34,6 +35,25 @@ export function ContentPage() {
     );
   }
 
+  return (
+    <ContentEditorWorkspace
+      contents={contents}
+      listItems={listItems}
+      selection={selection}
+    />
+  );
+}
+
+function ContentEditorWorkspace({
+  contents,
+  listItems,
+  selection,
+}: {
+  contents: NonNullable<ReturnType<typeof useContents>['data']>;
+  listItems: { id: number; title: string }[];
+  selection: ReturnType<typeof useContentSelection>;
+}) {
+  const editor = useContentEditor(selection.selectedContent);
   const showSidebarOnMobile = !selection.selectedContent || selection.showList;
   const showDetailOnMobile =
     Boolean(selection.selectedContent) && !selection.showList;
@@ -47,6 +67,7 @@ export function ContentPage() {
           items={listItems}
           selectedId={selection.selectedId}
           onCollapse={onCollapse}
+          isInteractionLocked={editor?.isSaving}
         />
       )}
       detail={
@@ -64,7 +85,12 @@ export function ContentPage() {
           ) : selection.isRedirecting ? (
             <StatusPanel>ページを選択しています…</StatusPanel>
           ) : (
-            <Outlet context={{ selectedContent: selection.selectedContent }} />
+            <Outlet
+              context={{
+                selectedContent: selection.selectedContent,
+                editor,
+              }}
+            />
           )}
         </>
       }

@@ -1,11 +1,14 @@
 import { requestJson } from './api.ts';
-import type { ContentResponse } from '../types/content.types.ts';
+import type {
+  ContentResponse,
+  ContentUpdateRequest,
+} from '../types/content.types.ts';
 
 function isValidDateString(value: unknown): value is string {
   return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 }
 
-function isContentResponse(value: unknown): value is ContentResponse {
+export function isContentResponse(value: unknown): value is ContentResponse {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -33,4 +36,27 @@ export async function getContents(
   signal?: AbortSignal,
 ): Promise<ContentResponse[]> {
   return parseContents(await requestJson('/content', { signal }));
+}
+
+export function parseContent(value: unknown): ContentResponse {
+  if (!isContentResponse(value)) {
+    throw new Error('API response does not match the Content contract');
+  }
+
+  return value;
+}
+
+export async function updateContent(
+  id: number,
+  payload: ContentUpdateRequest,
+  signal?: AbortSignal,
+): Promise<ContentResponse> {
+  return parseContent(
+    await requestJson(`/content/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal,
+    }),
+  );
 }

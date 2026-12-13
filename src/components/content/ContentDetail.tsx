@@ -3,9 +3,10 @@ import { useEffect, useRef } from 'react';
 import type { ContentPageOutletContext } from '../../types/content.types.ts';
 import { getContentTitle } from '../../utils/content.utils.ts';
 import { StatusPanel } from '../common/StatusPanel.tsx';
+import { ContentFieldEditor } from './ContentFieldEditor.tsx';
 
 export function ContentDetail() {
-  const { selectedContent: content } =
+  const { selectedContent: content, editor } =
     useOutletContext<ContentPageOutletContext>();
   const detailRef = useRef<HTMLElement>(null);
 
@@ -23,6 +24,10 @@ export function ContentDetail() {
     );
   }
 
+  if (!editor || editor.contentId !== content.id) {
+    return <StatusPanel>編集状態を準備しています…</StatusPanel>;
+  }
+
   return (
     <article
       ref={detailRef}
@@ -32,17 +37,30 @@ export function ContentDetail() {
         <Link
           to="/"
           state={{ showList: true }}
-          className="mb-8 inline-flex text-sm font-bold text-content-primary underline md:hidden"
+          aria-disabled={editor.isSaving}
+          onClick={(event) => {
+            if (editor.isSaving) {
+              event.preventDefault();
+            }
+          }}
+          className="mb-8 inline-flex text-sm font-bold text-content-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-content-action md:hidden"
         >
           一覧に戻る
         </Link>
-        <h1 className="break-words text-2xl font-bold leading-relaxed text-content-text md:text-3xl">
-          {getContentTitle(content.title)}
-        </h1>
+        <ContentFieldEditor
+          field="title"
+          label="タイトル"
+          displayValue={getContentTitle(content.title)}
+          editor={editor}
+        />
         <div className="my-7 h-px bg-content-border" />
-        <p className="whitespace-pre-wrap break-words text-base leading-8 text-content-body">
-          {content.body ?? ''}
-        </p>
+        <ContentFieldEditor
+          field="body"
+          label="本文"
+          displayValue={content.body ?? ''}
+          editor={editor}
+          multiline
+        />
       </div>
     </article>
   );
