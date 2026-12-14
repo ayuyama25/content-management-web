@@ -181,7 +181,7 @@ flowchart TB
 #### ユーザー体験を向上させる工夫
 | 実装機能 | 画面イメージ |
 | --- | --- |
-| 文字数のバリデーション |  |
+| 文字数のバリデーション | ![入力エラー](docs/screenshots/varidate.png) |
 | サイドバーの幅変更・折りたたみ | ![サイドバー開閉](docs/screenshots/close.png) |
 | 未保存入力の破棄確認 | ![離脱確認](docs/screenshots/warning.png) |
 
