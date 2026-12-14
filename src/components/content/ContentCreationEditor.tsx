@@ -8,14 +8,20 @@ import { CONTENT_CREATION_RESULT_UNKNOWN_MESSAGE } from '../../utils/content.mes
 import { IconButton } from '../common/IconButton.tsx';
 import { Input } from '../common/Input.tsx';
 import { Textarea } from '../common/Textarea.tsx';
-import { ContentFieldMessage } from './ContentFieldMessage.tsx';
+import {
+  ContentFieldMessage,
+  getContentFieldMessage,
+} from './ContentFieldMessage.tsx';
 import {
   CONTENT_BODY_INPUT_CLASS_NAME,
   CONTENT_FIELD_ACTION_CLASS_NAME,
   CONTENT_FIELD_BUTTON_GROUP_CLASS_NAME,
   CONTENT_FIELD_CONTENT_CLASS_NAME,
+  CONTENT_FIELD_ERROR_ROW_CLASS_NAME,
+  CONTENT_FIELD_ERROR_INPUT_CLASS_NAME,
   CONTENT_FIELD_ICON_BUTTON_CLASS_NAME,
-  CONTENT_FIELD_STACK_GAP_CLASS_NAME,
+  CONTENT_FIELD_MESSAGE_CLASS_NAME,
+  CONTENT_FIELD_GRID_CLASS_NAME,
   CONTENT_TITLE_FIELD_CLASS_NAME,
   CONTENT_TITLE_TEXT_CLASS_NAME,
 } from './contentField.styles.ts';
@@ -28,9 +34,11 @@ type ContentCreationEditorProps = {
 function CreationFieldMessage({
   field,
   creation,
+  className,
 }: {
   field: ContentEditorField;
   creation: ContentCreationView;
+  className: string;
 }) {
   const fieldView = creation[field];
   return (
@@ -40,7 +48,7 @@ function CreationFieldMessage({
       isComposing={fieldView.isComposing}
       isTouched={fieldView.isTouched}
       error={fieldView.error}
-      className="mt-3 text-sm text-red-600"
+      className={`${className} ${CONTENT_FIELD_MESSAGE_CLASS_NAME}`}
     />
   );
 }
@@ -50,74 +58,89 @@ export function ContentCreationEditor({
   onCancel,
 }: ContentCreationEditorProps) {
   const isLocked = creation.isSaving || creation.isRefreshing;
+  const hasTitleMessage = Boolean(getContentFieldMessage(creation.title));
+  const hasBodyMessage = Boolean(getContentFieldMessage(creation.body));
 
   return (
     <>
-      <div className="grid grid-cols-1 items-start gap-y-2 md:grid-cols-[minmax(0,1fr)_118px] md:gap-x-6 md:gap-y-0">
-        <section
-          aria-label="タイトル"
-          className={`${CONTENT_FIELD_CONTENT_CLASS_NAME} md:row-start-1`}
-        >
-          <Input
-            aria-label="タイトル"
-            type="text"
-            placeholder="タイトルを入力"
-            value={creation.title.value}
-            autoFocus
-            className={`${CONTENT_TITLE_FIELD_CLASS_NAME} ${CONTENT_TITLE_TEXT_CLASS_NAME}`}
-            onChange={(event) =>
-              creation.changeValue('title', event.target.value)
-            }
-            onBlur={() => creation.touch('title')}
-            onCompositionStart={() => creation.setComposing('title', true)}
-            onCompositionEnd={() => creation.setComposing('title', false)}
-            disabled={isLocked}
-          />
-          <CreationFieldMessage field="title" creation={creation} />
-        </section>
-
-        <section
-          aria-label="本文"
-          className={`${CONTENT_FIELD_CONTENT_CLASS_NAME} ${CONTENT_FIELD_STACK_GAP_CLASS_NAME} md:row-start-2`}
-        >
-          <Textarea
-            aria-label="本文"
-            placeholder="本文を入力"
-            value={creation.body.value}
-            rows={8}
-            className={CONTENT_BODY_INPUT_CLASS_NAME}
-            onChange={(event) =>
-              creation.changeValue('body', event.target.value)
-            }
-            onBlur={() => creation.touch('body')}
-            onCompositionStart={() => creation.setComposing('body', true)}
-            onCompositionEnd={() => creation.setComposing('body', false)}
-            disabled={isLocked}
-          />
-          <CreationFieldMessage field="body" creation={creation} />
-        </section>
-
-        <div className={CONTENT_FIELD_ACTION_CLASS_NAME}>
-          <div className={CONTENT_FIELD_BUTTON_GROUP_CLASS_NAME}>
-            <IconButton
-              aria-label="Cancel"
-              title="キャンセル"
-              disabled={isLocked}
-              onClick={onCancel ?? creation.cancel}
-              icon={cancelIcon}
-              tone="muted"
-              className={CONTENT_FIELD_ICON_BUTTON_CLASS_NAME}
-            />
-            <IconButton
-              aria-label="Save"
-              title="保存"
-              disabled={!creation.canSave}
-              onClick={creation.save}
-              icon={saveIcon}
-              tone="primary"
-              className={CONTENT_FIELD_ICON_BUTTON_CLASS_NAME}
-            />
+      <div className="grid grid-cols-1 gap-y-5">
+        <div className={CONTENT_FIELD_GRID_CLASS_NAME}>
+          <div
+            className={`${CONTENT_FIELD_ACTION_CLASS_NAME} ${hasTitleMessage ? CONTENT_FIELD_ERROR_ROW_CLASS_NAME : ''}`}
+          >
+            <div className={CONTENT_FIELD_BUTTON_GROUP_CLASS_NAME}>
+              <IconButton
+                aria-label="Cancel"
+                title="キャンセル"
+                disabled={isLocked}
+                onClick={onCancel ?? creation.cancel}
+                icon={cancelIcon}
+                tone="muted"
+                className={CONTENT_FIELD_ICON_BUTTON_CLASS_NAME}
+              />
+              <IconButton
+                aria-label="Save"
+                title="保存"
+                disabled={!creation.canSave}
+                onClick={creation.save}
+                icon={saveIcon}
+                tone="primary"
+                className={CONTENT_FIELD_ICON_BUTTON_CLASS_NAME}
+              />
+            </div>
           </div>
+          <CreationFieldMessage
+            field="title"
+            creation={creation}
+            className="order-2 mt-3 md:order-0 md:col-start-1 md:row-start-1 md:mt-0"
+          />
+          <section
+            aria-label="タイトル"
+            className={`${CONTENT_FIELD_CONTENT_CLASS_NAME} order-3 md:order-0 ${hasTitleMessage ? CONTENT_FIELD_ERROR_ROW_CLASS_NAME : 'md:row-start-1'}`}
+          >
+            <Input
+              aria-label="タイトル"
+              type="text"
+              placeholder="タイトルを入力"
+              value={creation.title.value}
+              autoFocus
+              className={`${CONTENT_TITLE_FIELD_CLASS_NAME} ${CONTENT_TITLE_TEXT_CLASS_NAME} ${hasTitleMessage ? CONTENT_FIELD_ERROR_INPUT_CLASS_NAME : ''}`}
+              onChange={(event) =>
+                creation.changeValue('title', event.target.value)
+              }
+              onBlur={() => creation.touch('title')}
+              onCompositionStart={() => creation.setComposing('title', true)}
+              onCompositionEnd={() => creation.setComposing('title', false)}
+              disabled={isLocked}
+            />
+          </section>
+        </div>
+
+        <div className={CONTENT_FIELD_GRID_CLASS_NAME}>
+          <CreationFieldMessage
+            field="body"
+            creation={creation}
+            className="order-1 mt-3 md:order-0 md:col-start-1 md:row-start-1 md:mt-0"
+          />
+          <section
+            aria-label="本文"
+            className={`${CONTENT_FIELD_CONTENT_CLASS_NAME} order-2 md:order-0 ${hasBodyMessage ? CONTENT_FIELD_ERROR_ROW_CLASS_NAME : 'md:row-start-1'}`}
+          >
+            <Textarea
+              aria-label="本文"
+              placeholder="本文を入力"
+              value={creation.body.value}
+              rows={8}
+              className={`${CONTENT_BODY_INPUT_CLASS_NAME} ${hasBodyMessage ? CONTENT_FIELD_ERROR_INPUT_CLASS_NAME : ''}`}
+              onChange={(event) =>
+                creation.changeValue('body', event.target.value)
+              }
+              onBlur={() => creation.touch('body')}
+              onCompositionStart={() => creation.setComposing('body', true)}
+              onCompositionEnd={() => creation.setComposing('body', false)}
+              disabled={isLocked}
+            />
+          </section>
         </div>
       </div>
 

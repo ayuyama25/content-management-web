@@ -13,14 +13,13 @@ type ContentFieldMessageProps = {
   className?: string;
 };
 
-export function ContentFieldMessage({
+export function getContentFieldMessage({
   value,
   validation,
   isComposing,
   isTouched,
   error,
-  className = 'col-span-2 mt-3 text-sm text-red-600',
-}: ContentFieldMessageProps) {
+}: Omit<ContentFieldMessageProps, 'className'>): string | undefined {
   const validationError = error
     ? {
         valid: false,
@@ -34,6 +33,25 @@ export function ContentFieldMessage({
       : isTouched && !isComposing
         ? getContentValidationMessage(value, validationError)
         : undefined;
+
+  return error?.kind === 'validation' && isComposing ? undefined : message;
+}
+
+export function ContentFieldMessage({
+  value,
+  validation,
+  isComposing,
+  isTouched,
+  error,
+  className = 'col-span-2 mt-3 text-sm text-red-600',
+}: ContentFieldMessageProps) {
+  const message = getContentFieldMessage({
+    value,
+    validation,
+    isComposing,
+    isTouched,
+    error,
+  });
 
   if (!message || (error?.kind === 'validation' && isComposing)) {
     return null;
